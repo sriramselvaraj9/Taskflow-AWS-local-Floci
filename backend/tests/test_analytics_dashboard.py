@@ -47,11 +47,10 @@ async def seeded_dashboard_data(db_session: AsyncSession):
 
     # 2. Columns
     for cid, title, order in [
-        ("BACKLOG", "Backlog", 0),
-        ("TODO", "To Do", 1),
-        ("IN_PROGRESS", "In Progress", 2),
-        ("IN_REVIEW", "In Review", 3),
-        ("DONE", "Done", 4),
+        ("TODO", "To Do", 0),
+        ("IN_PROGRESS", "In Progress", 1),
+        ("IN_REVIEW", "In Review", 2),
+        ("DONE", "Done", 3),
     ]:
         await column_dao.create(db_session, BoardColumn(id=cid, title=title, order=order))
 
@@ -92,7 +91,7 @@ async def seeded_dashboard_data(db_session: AsyncSession):
     t2 = Task(id="ALP-2", title="Alpha Done Future", description="Desc", status="DONE", priority=TaskPriority.MEDIUM, project_id=p1.id, assignee_id=member1.id, created_by_id=admin.id, due_date=tomorrow)
     t3 = Task(id="ALP-3", title="Alpha In Progress", description="Desc", status="IN_PROGRESS", priority=TaskPriority.HIGH, project_id=p1.id, assignee_id=member1.id, created_by_id=admin.id, due_date=tomorrow)
     t4 = Task(id="ALP-4", title="Alpha Todo Overdue", description="Desc", status="TODO", priority=TaskPriority.LOW, project_id=p1.id, assignee_id=member1.id, created_by_id=admin.id, due_date=yesterday)
-    t5 = Task(id="ALP-5", title="Alpha Backlog Future", description="Desc", status="BACKLOG", priority=TaskPriority.LOW, project_id=p1.id, assignee_id=member1.id, created_by_id=admin.id, due_date=tomorrow)
+    t5 = Task(id="ALP-5", title="Alpha Todo Future", description="Desc", status="TODO", priority=TaskPriority.LOW, project_id=p1.id, assignee_id=member1.id, created_by_id=admin.id, due_date=tomorrow)
 
     # Tasks in Project Beta (5 tasks assigned to member2)
     t6 = Task(id="BET-1", title="Beta Done 1", description="Desc", status="DONE", priority=TaskPriority.HIGH, project_id=p2.id, assignee_id=member2.id, created_by_id=admin.id, due_date=tomorrow)
@@ -120,7 +119,7 @@ async def test_global_dashboard_metrics_calculation(db_session: AsyncSession, se
 
     stats = await dashboard_service.get_dashboard_stats(db_session, current_user=admin_payload)
 
-    # 10 tasks total, 4 DONE, 3 IN_PROGRESS, 2 TODO, 1 BACKLOG
+    # 10 tasks total, 4 DONE, 3 IN_PROGRESS, 3 TODO
     assert stats.total_tasks == 10
     assert stats.completed_tasks == 4
     assert stats.in_progress_tasks == 3
@@ -136,8 +135,7 @@ async def test_global_dashboard_metrics_calculation(db_session: AsyncSession, se
 
     # Status distribution
     assert stats.tasks_by_status == {
-        "BACKLOG": 1,
-        "TODO": 2,
+        "TODO": 3,
         "IN_PROGRESS": 3,
         "IN_REVIEW": 0,
         "DONE": 4,
@@ -160,7 +158,7 @@ async def test_user_scoped_assigned_to_me_metric(db_session: AsyncSession, seede
         email="mem1.dash@t.dev",
         role="MEMBER",
     )
-    # member1 has 5 tasks total: 2 DONE and 3 active (IN_PROGRESS, TODO, BACKLOG)
+    # member1 has 5 tasks total: 2 DONE and 3 active (1 IN_PROGRESS, 2 TODO)
     stats1 = await dashboard_service.get_dashboard_stats(db_session, current_user=mem1_payload)
     assert stats1.assigned_to_me == 3
 
@@ -197,8 +195,7 @@ async def test_project_filtered_dashboard_metrics(db_session: AsyncSession, seed
     assert stats_p1.overdue_tasks == 1  # only ALP-4
 
     assert stats_p1.tasks_by_status == {
-        "BACKLOG": 1,
-        "TODO": 1,
+        "TODO": 2,
         "IN_PROGRESS": 1,
         "IN_REVIEW": 0,
         "DONE": 2,

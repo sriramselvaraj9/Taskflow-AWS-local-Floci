@@ -1,13 +1,8 @@
-import { Plus, RotateCcw, Search } from 'lucide-react';
-import { useSession } from 'next-auth/react';
+import { RotateCcw, Search } from 'lucide-react';
 import type React from 'react';
-import { useState } from 'react';
 import { useColumnsQuery, useReorderColumnsMutation } from '@/hooks/useColumns';
-import { isAdminRole } from '@/lib/utils';
 import { useTaskStore } from '@/store/useTaskStore';
 import type { Task } from '@/types';
-import { AddColumnModal } from './AddColumnModal';
-import { BacklogSpace } from './BacklogSpace';
 import { KanbanColumn } from './KanbanColumn';
 
 interface KanbanBoardProps {
@@ -16,14 +11,9 @@ interface KanbanBoardProps {
 }
 
 export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, isLoading }) => {
-  const { data: session } = useSession();
   const { searchQuery, setSearchQuery } = useTaskStore();
   const { data: columns = [], isLoading: isColumnsLoading } = useColumnsQuery();
   const reorderColumnsMutation = useReorderColumnsMutation();
-
-  const [isAddColumnOpen, setIsAddColumnOpen] = useState(false);
-
-  const isAdmin = isAdminRole(session?.user);
 
   const handleMoveColumn = (index: number, direction: 'left' | 'right') => {
     const targetIndex = direction === 'left' ? index - 1 : index + 1;
@@ -76,11 +66,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, isLoading }) =>
         </div>
       )}
 
-      {/* Dedicated Backlog Space (Positioned at the TOP for maximum visibility) */}
-      <BacklogSpace tasks={tasks} columns={columns} />
-
       {/* Active Kanban Columns */}
-      <div className="flex gap-4 overflow-x-auto select-none min-h-[calc(100vh-340px)] pb-4 items-start">
+      <div className="flex gap-4 overflow-x-auto select-none min-h-[calc(100vh-340px)] pb-4 items-stretch">
         {columns.map((col, index) => {
           const columnTasks = tasks.filter((task) => task.status === col.id);
           return (
@@ -98,27 +85,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, isLoading }) =>
             />
           );
         })}
-
-        {/* Add Column Placeholder Card (Admin Only) */}
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={() => setIsAddColumnOpen(true)}
-            className="flex flex-col items-center justify-center min-w-[200px] h-40 rounded-2xl border-2 border-dashed border-slate-300 hover:border-indigo-400 bg-slate-100/50 hover:bg-indigo-50/50 text-slate-500 hover:text-indigo-600 transition-all cursor-pointer p-4 group shrink-0"
-          >
-            <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 group-hover:border-indigo-300 group-hover:bg-indigo-100/60 flex items-center justify-center transition-all shadow-2xs mb-2">
-              <Plus className="w-4 h-4 text-slate-500 group-hover:text-indigo-600" />
-            </div>
-            <span className="text-xs font-bold">Add Column</span>
-            <span className="text-[10px] text-slate-400 group-hover:text-indigo-500/80 mt-0.5">
-              New workflow state
-            </span>
-          </button>
-        )}
       </div>
-
-      {/* Add Column Modal */}
-      <AddColumnModal isOpen={isAddColumnOpen} onClose={() => setIsAddColumnOpen(false)} />
     </div>
   );
 };

@@ -46,7 +46,7 @@ async def get_current_user(
 
     if not token:
         # In test environments with explicit test headers, allow test harness backward-compatibility
-        if settings.ENVIRONMENT in ("testing", "development") and x_user_id:
+        if settings.ENVIRONMENT == "testing" and x_user_id:
             user = await user_dao.get_by_id(session, x_user_id)
             if user:
                 return UserTokenPayload(
@@ -68,8 +68,8 @@ async def get_current_user(
     if not token:
         raise AuthenticationException("Unauthorized: Empty bearer token provided")
 
-    # Support testing mock tokens in test/development environments for Phase D test backward compatibility
-    if settings.ENVIRONMENT in ("testing", "development") and (token.startswith("mock-") or token in ("mock-admin-token", "mock-member-token")):
+    # Support testing mock tokens strictly in testing environments for Phase D test backward compatibility
+    if settings.ENVIRONMENT == "testing" and (token.startswith("mock-") or token in ("mock-admin-token", "mock-member-token")):
         if "admin" in token.lower():
             return UserTokenPayload(
                 id=x_user_id or "usr_admin_01",

@@ -28,8 +28,6 @@ ILLEGAL_TRANSITIONS = {
     ("TODO", "DONE"),
     ("TODO", "IN_REVIEW"),
     ("IN_PROGRESS", "DONE"),
-    ("BACKLOG", "DONE"),
-    ("BACKLOG", "IN_REVIEW"),
 }
 
 
@@ -81,7 +79,7 @@ class TaskService:
         )
         cached = await self.cache_service.get(cache_key)
         if cached is not None:
-            return cached
+            return [TaskResponse.model_validate(item) for item in cached]
 
         tasks = await self.task_dao.get_filtered(
             session=session,
@@ -93,6 +91,15 @@ class TaskService:
             limit=params.limit,
             offset=params.offset,
         )
+
+        if current_user and current_user.role != "ADMIN":
+            all_projects = await self.project_dao.get_all(session)
+            allowed_project_ids = {
+                p.id
+                for p in all_projects
+                if p.owner_id == current_user.id or any(m.id == current_user.id for m in p.members)
+            }
+            tasks = [t for t in tasks if t.project_id in allowed_project_ids]
 
         serialized = [
             TaskResponse.model_validate(t).model_dump(mode="json", by_alias=True)
@@ -111,11 +118,21 @@ class TaskService:
         cache_key = self.cache_service.task_detail_key(task_id)
         cached = await self.cache_service.get(cache_key)
         if cached is not None:
-            return cached
+            cached_task = TaskResponse.model_validate(cached)
+            if current_user and current_user.role != "ADMIN":
+                project = await self.project_dao.get_by_id(session, cached_task.project_id)
+                if project and project.owner_id != current_user.id and not any(m.id == current_user.id for m in project.members):
+                    raise PermissionDeniedException("Forbidden: You do not have access to this task")
+            return cached_task
 
         task = await self.task_dao.get_by_id(session, task_id)
         if not task:
             raise NotFoundException(f"Task '{task_id}' not found")
+
+        if current_user and current_user.role != "ADMIN":
+            project = await self.project_dao.get_by_id(session, task.project_id)
+            if project and project.owner_id != current_user.id and not any(m.id == current_user.id for m in project.members):
+                raise PermissionDeniedException("Forbidden: You do not have access to this task")
 
         serialized = TaskResponse.model_validate(task).model_dump(mode="json", by_alias=True)
         await self.cache_service.set(cache_key, serialized, ttl=settings.CACHE_TTL_TASKS)
@@ -153,13 +170,10 @@ class TaskService:
                     raise ValidationException("Assignee is not an enrolled member of this project")
 
         clean_status = (data.status or "TODO").strip()
-        if clean_status.upper() == "BACKLOG":
-            status_val = "BACKLOG"
-        else:
-            col = await self.column_dao.get_by_id_ci(session, clean_status)
-            if not col:
-                raise ValidationException(f"Workflow status column '{clean_status}' does not exist")
-            status_val = col.id
+        col = await self.column_dao.get_by_id_ci(session, clean_status)
+        if not col:
+            raise ValidationException(f"Workflow status column '{clean_status}' does not exist")
+        status_val = col.id
 
         due = (
             data.due_date
@@ -222,15 +236,16 @@ class TaskService:
         if not task:
             raise NotFoundException(f"Task '{task_id}' not found")
 
-        # Member permissions check: can edit if Admin or assigned to user or created by user
+        # Member permissions check: Admin has no restriction; otherwise must have project access or be the assignee
         if current_user.role != "ADMIN":
-            project = await self.project_dao.get_by_id(session, task.project_id)
-            if project:
-                is_member = (project.owner_id == current_user.id) or any(
-                    m.id == current_user.id for m in project.members
-                )
-                if not is_member:
-                    raise PermissionDeniedException("Forbidden: You do not have access to this project")
+            if task.assignee_id != current_user.id:
+                project = await self.project_dao.get_by_id(session, task.project_id)
+                if project:
+                    is_member = (project.owner_id == current_user.id) or any(
+                        m.id == current_user.id for m in project.members
+                    )
+                    if not is_member:
+                        raise PermissionDeniedException("Forbidden: You do not have access to this project")
 
             can_edit = (task.assignee_id == current_user.id) or (task.created_by_id == current_user.id)
             if not can_edit:
@@ -242,13 +257,10 @@ class TaskService:
         # 1. Workflow validation
         if data.status is not None and data.status != task.status:
             target_status = data.status.strip()
-            if target_status.upper() == "BACKLOG":
-                target_status = "BACKLOG"
-            else:
-                col = await self.column_dao.get_by_id_ci(session, target_status)
-                if not col:
-                    raise ValidationException(f"Workflow status column '{target_status}' does not exist")
-                target_status = col.id
+            col = await self.column_dao.get_by_id_ci(session, target_status)
+            if not col:
+                raise ValidationException(f"Workflow status column '{target_status}' does not exist")
+            target_status = col.id
 
             # Validate against illegal transition rules
             transition = (task.status.upper(), target_status.upper())

@@ -6,16 +6,24 @@ import {
   FolderKanban,
   KanbanSquare,
   LayoutDashboard,
+  Settings,
   Users,
   X,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import type React from 'react';
-import { useState } from 'react';
 import { cn } from '@/lib/utils';
+import { useTaskStore } from '@/store/useTaskStore';
 
-type ActiveView = 'dashboard' | 'kanban' | 'list' | 'analytics' | 'projects' | 'members';
+type ActiveView =
+  | 'dashboard'
+  | 'kanban'
+  | 'list'
+  | 'analytics'
+  | 'projects'
+  | 'members'
+  | 'settings';
 
 interface SidebarProps {
   activeView: ActiveView;
@@ -39,7 +47,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onMobileClose,
 }) => {
   const router = useRouter();
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const { isSidebarCollapsed: isCollapsed, setSidebarCollapsed: setIsCollapsed } = useTaskStore();
 
   const handleNavClick = (id: ActiveView, href: string) => {
     if (onViewChange) {
@@ -138,6 +146,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
           );
         })}
       </nav>
+
+      {/* Bottom Settings Link */}
+      <div className="px-3 py-3 border-t border-white/8 shrink-0">
+        {(() => {
+          const isSettingsActive = activeView === 'settings' || router.pathname === '/settings';
+          return (
+            <button
+              type="button"
+              onClick={() => handleNavClick('settings', '/settings')}
+              title={isCollapsed && !isMobileOpen ? 'Settings' : undefined}
+              className={cn(
+                'w-full flex items-center rounded-xl text-xs font-semibold transition-all duration-150 text-left cursor-pointer',
+                isCollapsed && !isMobileOpen ? 'justify-center p-2.5' : 'gap-3 px-3.5 py-2.5',
+                isSettingsActive
+                  ? 'bg-[#1d263a] text-white shadow-sm ring-1 ring-white/10'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-white/5',
+              )}
+            >
+              <Settings
+                className={cn(
+                  'w-4 h-4 shrink-0 transition-colors',
+                  isSettingsActive ? 'text-indigo-400' : 'text-slate-400',
+                )}
+              />
+              {(!isCollapsed || isMobileOpen) && <span className="flex-1 truncate">Settings</span>}
+            </button>
+          );
+        })()}
+      </div>
     </div>
   );
 

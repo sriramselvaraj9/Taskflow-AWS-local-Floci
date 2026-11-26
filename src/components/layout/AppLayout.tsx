@@ -15,7 +15,7 @@ import { InviteMemberModal } from '@/components/users/InviteMemberModal';
 interface AppLayoutProps {
   children: React.ReactNode;
   title?: string;
-  activeView: 'dashboard' | 'kanban' | 'list' | 'analytics' | 'projects' | 'members';
+  activeView: 'dashboard' | 'kanban' | 'list' | 'analytics' | 'projects' | 'members' | 'settings';
 }
 
 const BREADCRUMBS: Record<string, { label: string; sub?: string }> = {
@@ -25,6 +25,7 @@ const BREADCRUMBS: Record<string, { label: string; sub?: string }> = {
   members: { label: 'Team Members' },
   analytics: { label: 'Analytics' },
   projects: { label: 'Projects' },
+  settings: { label: 'Settings' },
 };
 
 export const AppLayout: React.FC<AppLayoutProps> = ({

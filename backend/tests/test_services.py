@@ -85,11 +85,10 @@ async def test_task_workflow_state_machine(db_session: AsyncSession):
     await user_dao.create(db_session, admin)
 
     for cid, title, order in [
-        ("BACKLOG", "Backlog", 0),
-        ("TODO", "To Do", 1),
-        ("IN_PROGRESS", "In Progress", 2),
-        ("IN_REVIEW", "In Review", 3),
-        ("DONE", "Done", 4),
+        ("TODO", "To Do", 0),
+        ("IN_PROGRESS", "In Progress", 1),
+        ("IN_REVIEW", "In Review", 2),
+        ("DONE", "Done", 3),
     ]:
         await column_dao.create(db_session, BoardColumn(id=cid, title=title, order=order))
 

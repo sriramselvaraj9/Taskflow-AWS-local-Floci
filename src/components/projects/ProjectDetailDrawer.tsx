@@ -30,8 +30,13 @@ import type { ProjectStatus } from '@/types';
 
 export const ProjectDetailDrawer: React.FC = () => {
   const { data: session } = useSession();
-  const { selectedProjectIdForDetail, setSelectedProjectIdForDetail, setSelectedTaskId } =
-    useTaskStore();
+  const {
+    selectedProjectIdForDetail,
+    setSelectedProjectIdForDetail,
+    setSelectedTaskId,
+    setSelectedProjectId,
+    setCreateTaskOpen,
+  } = useTaskStore();
 
   const { data: project, isLoading: isProjectLoading } = useProjectQuery(
     selectedProjectIdForDetail || undefined,
@@ -49,6 +54,11 @@ export const ProjectDetailDrawer: React.FC = () => {
   const [status, setStatus] = useState<ProjectStatus>('ACTIVE');
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
+  const [blockedMemberRemoval, setBlockedMemberRemoval] = useState<{
+    name: string;
+    taskCount: number;
+  } | null>(null);
+  const [memberToRemove, setMemberToRemove] = useState<{ id: string; name: string } | null>(null);
   const [memberSearchQuery, setMemberSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'overview' | 'tasks' | 'members'>('overview');
 
@@ -97,9 +107,29 @@ export const ProjectDetailDrawer: React.FC = () => {
 
   const handleToggleMember = (userId: string) => {
     if (!isAdmin) return;
-    setSelectedMemberIds((prev) =>
-      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId],
-    );
+    if (selectedMemberIds.includes(userId)) {
+      const assignedTaskCount = projectTasks.filter((t) => t.assigneeId === userId).length;
+      const memberUser = users.find((u) => u.id === userId);
+      if (assignedTaskCount > 0) {
+        setBlockedMemberRemoval({
+          name: memberUser?.name || 'This member',
+          taskCount: assignedTaskCount,
+        });
+        return;
+      }
+      setMemberToRemove({
+        id: userId,
+        name: memberUser?.name || 'this member',
+      });
+    } else {
+      setSelectedMemberIds((prev) => [...prev, userId]);
+    }
+  };
+
+  const handleConfirmRemoveMember = () => {
+    if (!memberToRemove) return;
+    setSelectedMemberIds((prev) => prev.filter((id) => id !== memberToRemove.id));
+    setMemberToRemove(null);
   };
 
   const handleAddMember = (userId: string) => {
@@ -166,10 +196,7 @@ export const ProjectDetailDrawer: React.FC = () => {
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-fade-in"
-        onClick={() => setSelectedProjectIdForDetail(null)}
-      />
+      <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-fade-in" />
 
       {/* Drawer */}
       <div className="relative w-full max-w-xl bg-white border-l border-slate-200 h-full flex flex-col shadow-2xl z-10 animate-slide-in overflow-hidden">
@@ -432,6 +459,20 @@ export const ProjectDetailDrawer: React.FC = () => {
                     <span className="text-xs font-bold text-slate-700">
                       {projectTasks.length} Task{projectTasks.length !== 1 ? 's' : ''} in Project
                     </span>
+                    {isAdmin && project && (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        onClick={() => {
+                          setSelectedProjectId(project.id);
+                          setCreateTaskOpen(true);
+                        }}
+                      >
+                        <Plus className="w-3.5 h-3.5 mr-1" />
+                        Add Task
+                      </Button>
+                    )}
                   </div>
 
                   {isTasksLoading ? (
@@ -702,6 +743,28 @@ export const ProjectDetailDrawer: React.FC = () => {
         isLoading={deleteProjectMutation.isPending}
         onConfirm={handleDeleteProject}
         onClose={() => setIsConfirmDeleteOpen(false)}
+      />
+
+      {/* Blocked Member Removal Modal */}
+      <ConfirmModal
+        isOpen={Boolean(blockedMemberRemoval)}
+        title={`Cannot Remove "${blockedMemberRemoval?.name}"`}
+        description={`"${blockedMemberRemoval?.name}" is currently assigned to ${blockedMemberRemoval?.taskCount} task(s) in this project. Please reassign or unassign their tasks first before removing them from the project.`}
+        cancelText="Got it"
+        hideConfirm={true}
+        onConfirm={() => setBlockedMemberRemoval(null)}
+        onClose={() => setBlockedMemberRemoval(null)}
+      />
+
+      {/* Confirm Member Removal Modal */}
+      <ConfirmModal
+        isOpen={Boolean(memberToRemove)}
+        title={`Remove "${memberToRemove?.name}" from Project?`}
+        description={`Are you sure you want to remove "${memberToRemove?.name}" from "${project?.name || 'this project'}"?`}
+        confirmText="Remove Member"
+        cancelText="Cancel"
+        onConfirm={handleConfirmRemoveMember}
+        onClose={() => setMemberToRemove(null)}
       />
     </div>
   );

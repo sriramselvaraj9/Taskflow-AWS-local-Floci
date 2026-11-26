@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { getToken } from 'next-auth/jwt';
 import { getServerSession } from 'next-auth/next';
@@ -8,10 +9,33 @@ export interface AuthenticatedUser extends User {
   accessToken?: string;
 }
 
+function getAllowedOrigins(): string[] {
+  const raw = [
+    process.env.CORS_ORIGINS || '',
+    process.env.FRONTEND_URL || '',
+    process.env.NEXTAUTH_URL || '',
+    process.env.NEXT_PUBLIC_APP_URL || '',
+  ]
+    .join(',')
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, '').toLowerCase())
+    .filter(Boolean);
+
+  if (raw.length === 0) {
+    return ['http://localhost:3000', 'http://127.0.0.1:3000'];
+  }
+  return Array.from(new Set(raw));
+}
+
 export function applyCors(req: NextApiRequest, res: NextApiResponse): boolean {
-  const origin = req.headers.origin || '*';
-  res.setHeader('Access-Control-Allow-Origin', origin);
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  const origin = req.headers.origin;
+  const allowedOrigins = getAllowedOrigins();
+
+  if (origin && allowedOrigins.includes(origin.trim().replace(/\/+$/, '').toLowerCase())) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET,DELETE,PATCH,POST,PUT,OPTIONS');
   res.setHeader(
     'Access-Control-Allow-Headers',
@@ -25,18 +49,41 @@ export function applyCors(req: NextApiRequest, res: NextApiResponse): boolean {
   return false;
 }
 
-export const ADMIN_EMAILS = new Set(['sriramccbp@gmail.com']);
-
 export function isAdmin(
   user?: Partial<User> | { email?: string; role?: string; id?: string } | null,
 ): boolean {
   if (!user) return false;
-  const role = String(user.role || '').toUpperCase();
-  if (role === 'ADMIN') return true;
-  const email = (user.email || '').trim().toLowerCase();
-  if (ADMIN_EMAILS.has(email)) return true;
-  if (user.id === 'user-admin-1') return true;
-  return false;
+  return String(user.role || '').toUpperCase() === 'ADMIN';
+}
+
+function verifyBearerJwt(token: string, secret: string): Record<string, any> | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const [encodedHeader, encodedPayload, encodedSig] = parts;
+    if (!encodedHeader || !encodedPayload || !encodedSig) return null;
+
+    const header = JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf8'));
+    if (header?.alg !== 'HS256') return null;
+
+    const expectedSig = crypto
+      .createHmac('sha256', secret)
+      .update(`${encodedHeader}.${encodedPayload}`)
+      .digest();
+    const actualSig = Buffer.from(encodedSig, 'base64url');
+    if (expectedSig.length !== actualSig.length) return null;
+    if (!crypto.timingSafeEqual(expectedSig, actualSig)) return null;
+
+    const payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
+    const now = Math.floor(Date.now() / 1000);
+    if (typeof payload.exp === 'number' && payload.exp <= now) return null;
+    if (typeof payload.nbf === 'number' && payload.nbf > now + 30) return null;
+    if (payload.type && payload.type !== 'access') return null;
+
+    return payload;
+  } catch {
+    return null;
+  }
 }
 
 export async function getAuthenticatedUser(
@@ -44,12 +91,13 @@ export async function getAuthenticatedUser(
   res: NextApiResponse,
 ): Promise<AuthenticatedUser | null> {
   const secret =
-    (authOptions.secret as string) ||
-    process.env.NEXTAUTH_SECRET ||
-    process.env.JWT_SECRET ||
-    'taskflow-super-secure-production-secret-key-32chars';
+    (authOptions.secret as string) || process.env.NEXTAUTH_SECRET || process.env.JWT_SECRET;
 
-  // Strategy 0: Direct Authorization Header (Bearer <token>)
+  if (!secret) {
+    throw new Error('[authHelper] NEXTAUTH_SECRET or JWT_SECRET is required.');
+  }
+
+  // Strategy 0: Direct Authorization Header (Bearer <token>) with HMAC-SHA256 verification
   const authHeader = req.headers.authorization;
   if (
     authHeader &&
@@ -58,32 +106,27 @@ export async function getAuthenticatedUser(
   ) {
     const rawToken = authHeader.substring(7).trim();
     if (rawToken) {
-      try {
-        const parts = rawToken.split('.');
-        if (parts.length === 3) {
-          const payloadJson = Buffer.from(parts[1], 'base64url').toString('utf8');
-          const payload = JSON.parse(payloadJson);
-          const userId = (payload.sub || payload.id) as string | undefined;
-          const userEmail = (payload.email || '') as string;
-          const userRole = (payload.role || 'MEMBER') as string;
-          const userName = (payload.name || '') as string;
-          const designation = payload.designation as string | undefined;
+      const jwtSecret = process.env.JWT_SECRET || secret;
+      const payload = verifyBearerJwt(rawToken, jwtSecret);
+      if (payload) {
+        const userId = (payload.sub || payload.id) as string | undefined;
+        const userEmail = (payload.email || '') as string;
+        const userRole = (payload.role || 'MEMBER') as string;
+        const userName = (payload.name || '') as string;
+        const designation = payload.designation as string | undefined;
 
-          if (userId || userEmail) {
-            const isUserAdmin = isAdmin({ id: userId, email: userEmail, role: userRole });
-            return {
-              id: userId || (isUserAdmin ? 'user-admin-1' : 'user-member-1'),
-              name: userName || (isUserAdmin ? 'Admin User' : 'Team Member'),
-              email: userEmail || (isUserAdmin ? 'sriramccbp@gmail.com' : 'member@gmail.com'),
-              role: isUserAdmin ? 'ADMIN' : userRole.toUpperCase() === 'ADMIN' ? 'ADMIN' : 'MEMBER',
-              designation,
-              accessToken: rawToken,
-              createdAt: new Date().toISOString(),
-            };
-          }
+        if (userId) {
+          const isUserAdmin = String(userRole).toUpperCase() === 'ADMIN';
+          return {
+            id: userId,
+            name: userName || (isUserAdmin ? 'Admin User' : 'Team Member'),
+            email: userEmail,
+            role: isUserAdmin ? 'ADMIN' : 'MEMBER',
+            designation,
+            accessToken: rawToken,
+            createdAt: new Date().toISOString(),
+          };
         }
-      } catch {
-        // Bearer token parsing error, continue to NextAuth session
       }
     }
   }
@@ -161,39 +204,36 @@ export async function getAuthenticatedUser(
  * and environment configurations.
  */
 export function resolveBaseUrl(req: NextApiRequest, clientUrl?: string): string {
-  // 1. Explicit client origin passed from window.location.origin
+  const allowedOrigins = getAllowedOrigins();
+  const isTrusted = (candidate: string): boolean => {
+    const clean = candidate.trim().replace(/\/+$/, '').toLowerCase();
+    return allowedOrigins.includes(clean);
+  };
+
+  // 1. Explicit client origin passed from window.location.origin (must be in allowlist)
   if (clientUrl && typeof clientUrl === 'string' && clientUrl.trim()) {
     const trimmed = clientUrl.trim().replace(/\/+$/, '');
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    if ((trimmed.startsWith('http://') || trimmed.startsWith('https://')) && isTrusted(trimmed)) {
       return trimmed;
     }
   }
 
-  // 2. Incoming Origin header
+  // 2. Incoming Origin header (must be in allowlist)
   if (req.headers.origin && typeof req.headers.origin === 'string') {
-    return req.headers.origin.replace(/\/+$/, '');
+    const origin = req.headers.origin.replace(/\/+$/, '');
+    if (isTrusted(origin)) return origin;
   }
 
-  // 3. Incoming Referer header
+  // 3. Incoming Referer header (must be in allowlist)
   if (req.headers.referer && typeof req.headers.referer === 'string') {
     try {
       const refUrl = new URL(req.headers.referer);
-      return `${refUrl.protocol}//${refUrl.host}`;
+      const refOrigin = `${refUrl.protocol}//${refUrl.host}`;
+      if (isTrusted(refOrigin)) return refOrigin;
     } catch {}
   }
 
-  // 4. Host header + forwarded protocol (Handles Render / Vercel / Docker / Cloudflare / Nginx)
-  const rawHost = (req.headers['x-forwarded-host'] || req.headers.host) as string | undefined;
-  const host = Array.isArray(rawHost) ? rawHost[0] : rawHost;
-  if (host) {
-    const rawProto = req.headers['x-forwarded-proto'];
-    const protoStr = Array.isArray(rawProto) ? rawProto[0] : rawProto;
-    const isLocal = host.includes('localhost') || host.includes('127.0.0.1');
-    const protocol = protoStr || (isLocal ? 'http' : 'https');
-    return `${protocol}://${host}`.replace(/\/+$/, '');
-  }
-
-  // 5. Configured environment variables (FRONTEND_URL, NEXT_PUBLIC_APP_URL, APP_URL, NEXTAUTH_URL)
+  // 4. Configured environment variables (FRONTEND_URL, NEXT_PUBLIC_APP_URL, APP_URL, NEXTAUTH_URL)
   const envUrl = (
     process.env.FRONTEND_URL ||
     process.env.NEXT_PUBLIC_APP_URL ||
@@ -205,5 +245,5 @@ export function resolveBaseUrl(req: NextApiRequest, clientUrl?: string): string 
     return envUrl.replace(/\/+$/, '');
   }
 
-  return 'http://localhost:3000';
+  throw new Error('[authHelper] FRONTEND_URL or NEXTAUTH_URL environment variable is required.');
 }

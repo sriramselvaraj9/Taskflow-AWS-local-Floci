@@ -25,7 +25,6 @@ def test_database_url_custom_assembly(monkeypatch):
         POSTGRES_DB="custom_taskflow",
         DATABASE_URL="",
         JWT_SECRET="a" * 32,
-        _env_file=None,
     )
     expected_url = "postgresql+asyncpg://custom_user:custom_password@db.internal.net:5433/custom_taskflow"
     assert str(settings.DATABASE_URL) == expected_url

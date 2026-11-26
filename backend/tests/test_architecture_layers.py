@@ -113,7 +113,7 @@ async def test_dashboard_service_with_mocked_daos():
             3,   # in progress
             1,   # overdue
             4,   # assigned to me
-            {"BACKLOG": 1, "TODO": 1, "IN_PROGRESS": 3, "IN_REVIEW": 0, "DONE": 5},
+            {"TODO": 2, "IN_PROGRESS": 3, "IN_REVIEW": 0, "DONE": 5},
             {"LOW": 2, "MEDIUM": 5, "HIGH": 3},
         )
     )
@@ -158,9 +158,9 @@ async def test_column_service_workflow_safeguards_with_mocked_dao():
 
     admin_user = UserTokenPayload(id="adm", name="Admin", email="adm@t.dev", role="ADMIN")
 
-    # Deleting protected column "BACKLOG" must raise WorkflowRestrictionException
+    # Deleting protected column "TODO" must raise WorkflowRestrictionException
     with pytest.raises(WorkflowRestrictionException):
-        await service.delete_column(mock_session, "BACKLOG", admin_user)
+        await service.delete_column(mock_session, "TODO", admin_user)
 
     mock_col_dao.delete.assert_not_called()
     mock_task_dao.migrate_column_tasks.assert_not_called()

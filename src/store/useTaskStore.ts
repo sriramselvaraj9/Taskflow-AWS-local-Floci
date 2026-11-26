@@ -22,6 +22,7 @@ interface TaskStoreState {
   viewMode: 'kanban' | 'list';
 
   // UI Modal & Panel State
+  isSidebarCollapsed: boolean;
   isCreateTaskOpen: boolean;
   isCreateProjectOpen: boolean;
   isInviteMemberOpen: boolean;
@@ -39,6 +40,7 @@ interface TaskStoreState {
   setViewMode: (mode: 'kanban' | 'list') => void;
   resetFilters: () => void;
 
+  setSidebarCollapsed: (collapsed: boolean) => void;
   setCreateTaskOpen: (open: boolean) => void;
   setCreateProjectOpen: (open: boolean) => void;
   setInviteMemberOpen: (open: boolean) => void;
@@ -57,6 +59,7 @@ export const useTaskStore = create<TaskStoreState>((set) => ({
   searchQuery: '',
   viewMode: 'kanban',
 
+  isSidebarCollapsed: false,
   isCreateTaskOpen: false,
   isCreateProjectOpen: false,
   isInviteMemberOpen: false,
@@ -81,6 +84,7 @@ export const useTaskStore = create<TaskStoreState>((set) => ({
       searchQuery: '',
     }),
 
+  setSidebarCollapsed: (collapsed) => set({ isSidebarCollapsed: collapsed }),
   setCreateTaskOpen: (open) => set({ isCreateTaskOpen: open }),
   setCreateProjectOpen: (open) => set({ isCreateProjectOpen: open }),
   setInviteMemberOpen: (open) => set({ isInviteMemberOpen: open }),

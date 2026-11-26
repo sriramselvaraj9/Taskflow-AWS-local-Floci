@@ -186,3 +186,72 @@ async def test_object_level_task_permissions(async_client: AsyncClient, db_sessi
     # 4. Admin CAN delete task -> 200 OK
     res_adm_del = await async_client.delete(f"/task_management/api/v1/tasks/{task1.id}", headers=admin_headers)
     assert res_adm_del.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_assigned_non_member_and_admin_can_move_task(async_client: AsyncClient, db_session: AsyncSession):
+    """Verify assigned user can move their task even if not a project member, and Admin has no restrictions."""
+    admin = User(id="usr_adm_move", name="Admin", email="adm_move@tf.com", role=UserRole.ADMIN)
+    assigned_user = User(id="usr_mem_assigned", name="Assigned", email="assigned@tf.com", role=UserRole.MEMBER)
+    outsider = User(id="usr_mem_outsider", name="Outsider", email="outsider@tf.com", role=UserRole.MEMBER)
+    for u in [admin, assigned_user, outsider]:
+        await user_dao.create(db_session, u)
+
+    for col_id, title, order in [("TODO", "To Do", 0), ("IN_PROGRESS", "In Progress", 1), ("IN_REVIEW", "In Review", 2)]:
+        await column_dao.create(db_session, BoardColumn(id=col_id, title=title, order=order))
+
+    # Project has only admin as member (assigned_user and outsider are NOT members)
+    proj = Project(
+        id="prj_restricted_move",
+        name="Restricted Move Project",
+        key="RMP",
+        description="Restricted project",
+        status=ProjectStatus.ACTIVE,
+        owner_id=admin.id,
+        members=[admin],
+    )
+    await project_dao.create(db_session, proj)
+
+    task = Task(
+        id="RMP-000001",
+        title="Task For Non-Member Assignee",
+        description="Created by admin",
+        status="TODO",
+        priority=TaskPriority.LOW,
+        due_date=date.today() + timedelta(days=5),
+        project_id=proj.id,
+        assignee_id=assigned_user.id,
+        created_by_id=admin.id,
+    )
+    await task_dao.create(db_session, task)
+
+    assigned_headers = {"Authorization": f"Bearer {create_access_token({'sub': assigned_user.id, 'role': 'MEMBER'})}"}
+    outsider_headers = {"Authorization": f"Bearer {create_access_token({'sub': outsider.id, 'role': 'MEMBER'})}"}
+    admin_headers = {"Authorization": f"Bearer {create_access_token({'sub': admin.id, 'role': 'ADMIN'})}"}
+
+    # 1. Outsider (not a member, not assigned) -> 403 Forbidden
+    res_outsider = await async_client.put(
+        f"/task_management/api/v1/tasks/{task.id}",
+        json={"status": "IN_PROGRESS"},
+        headers=outsider_headers,
+    )
+    assert res_outsider.status_code == 403
+    assert "do not have access to this project" in res_outsider.json()["message"]
+
+    # 2. Assigned user (even though not in project.members) CAN move the task -> 200 OK
+    res_assigned = await async_client.put(
+        f"/task_management/api/v1/tasks/{task.id}",
+        json={"status": "IN_PROGRESS"},
+        headers=assigned_headers,
+    )
+    assert res_assigned.status_code == 200
+    assert res_assigned.json()["status"] == "IN_PROGRESS"
+
+    # 3. Admin CAN move any task without restriction -> 200 OK
+    res_admin = await async_client.put(
+        f"/task_management/api/v1/tasks/{task.id}",
+        json={"status": "IN_REVIEW"},
+        headers=admin_headers,
+    )
+    assert res_admin.status_code == 200
+    assert res_admin.json()["status"] == "IN_REVIEW"

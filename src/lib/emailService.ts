@@ -18,10 +18,19 @@ interface ParsedSender {
   email: string;
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function parseSender(rawFrom?: string, fallbackEmail?: string): ParsedSender {
   const candidate = (rawFrom || '').trim();
   let name = 'TaskFlow Admin';
-  let email = (fallbackEmail || '').trim() || 'sriramccbp@gmail.com';
+  let email = (fallbackEmail || '').trim() || 'noreply@taskflow.local';
 
   if (candidate) {
     const angleMatch = candidate.match(/^(?:"?([^"]*)"?\s*)?<([^>]+)>$/);
@@ -45,9 +54,7 @@ function parseSender(rawFrom?: string, fallbackEmail?: string): ParsedSender {
 }
 
 function getBrevoApiConfig() {
-  let apiKey =
-    process.env.BREVO_API_KEY ||
-    (process.env.BREVO_SMTP_KEY?.startsWith('xkeysib-') ? process.env.BREVO_SMTP_KEY : undefined);
+  let apiKey = process.env.BREVO_API_KEY;
 
   if (!apiKey) return null;
   apiKey = apiKey.trim().replace(/^["']|["']$/g, '');
@@ -61,8 +68,8 @@ function getBrevoApiConfig() {
   }
 
   const sender = parseSender(
-    process.env.BREVO_FROM || process.env.EMAIL_FROM || process.env.SMTP_FROM,
-    process.env.BREVO_USER || process.env.BREVO_SMTP_USER || process.env.SMTP_USER,
+    process.env.BREVO_FROM || process.env.EMAIL_FROM,
+    process.env.BREVO_USER,
   );
 
   return {
@@ -106,6 +113,12 @@ This invitation link is valid for 7 days.
 - The TaskFlow Team
     `.trim();
 
+    const safeUserName = escapeHtml(userName);
+    const safeInviterName = escapeHtml(inviterName);
+    const safeDesignation = designation ? escapeHtml(designation) : '';
+    const safeInviteUrl = escapeHtml(inviteUrl);
+    const safeRoleInfo = safeDesignation ? ` as ${safeDesignation}` : '';
+
     const htmlContent = `
 <!DOCTYPE html>
 <html>
@@ -124,9 +137,9 @@ This invitation link is valid for 7 days.
     </tr>
     <tr>
       <td style="padding: 36px 32px;">
-        <h2 style="color: #0f172a; font-size: 20px; font-weight: 700; margin: 0 0 16px;">Welcome to the Team, ${userName}! 👋</h2>
+        <h2 style="color: #0f172a; font-size: 20px; font-weight: 700; margin: 0 0 16px;">Welcome to the Team, ${safeUserName}! 👋</h2>
         <p style="color: #475569; font-size: 15px; line-height: 1.6; margin: 0 0 16px;">
-          <strong>${inviterName}</strong> has invited you to join the TaskFlow workspace${roleInfo}.
+          <strong>${safeInviterName}</strong> has invited you to join the TaskFlow workspace${safeRoleInfo}.
         </p>
         <p style="color: #475569; font-size: 15px; line-height: 1.6; margin: 0 0 28px;">
           To complete your account setup and access your assigned projects and tasks, please click the button below to set your account password.
@@ -134,7 +147,7 @@ This invitation link is valid for 7 days.
         <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin: 28px 0;">
           <tr>
             <td align="center">
-              <a href="${inviteUrl}" target="_blank" style="display: inline-block; background-color: #4f46e5; color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 14px 32px; border-radius: 10px; box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
+              <a href="${safeInviteUrl}" target="_blank" style="display: inline-block; background-color: #4f46e5; color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 14px 32px; border-radius: 10px; box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
                 Accept Invitation & Set Password →
               </a>
             </td>
@@ -143,7 +156,7 @@ This invitation link is valid for 7 days.
         <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 16px; margin-top: 24px;">
           <p style="color: #64748b; font-size: 12px; margin: 0 0 4px; font-weight: 600;">Button not working? Copy and paste this link in your browser:</p>
           <p style="color: #4f46e5; font-size: 12px; word-break: break-all; margin: 0; font-family: monospace;">
-            <a href="${inviteUrl}" style="color: #4f46e5; text-decoration: underline;">${inviteUrl}</a>
+            <a href="${safeInviteUrl}" style="color: #4f46e5; text-decoration: underline;">${safeInviteUrl}</a>
           </p>
         </div>
         <p style="color: #94a3b8; font-size: 12px; margin: 24px 0 0; line-height: 1.5;">
@@ -239,6 +252,9 @@ If you did not request a password reset, you can safely ignore this email.
 - The TaskFlow Team
     `.trim();
 
+    const safeUserName = escapeHtml(userName);
+    const safeResetUrl = escapeHtml(resetUrl);
+
     const htmlContent = `
 <!DOCTYPE html>
 <html>
@@ -246,10 +262,10 @@ If you did not request a password reset, you can safely ignore this email.
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f8fafc; padding: 24px; color: #1e293b;">
   <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 12px; padding: 32px; border: 1px solid #e2e8f0;">
     <h2 style="color: #4f46e5; margin-top: 0;">TaskFlow Password Reset</h2>
-    <p>Hi ${userName},</p>
+    <p>Hi ${safeUserName},</p>
     <p>We received a request to reset your TaskFlow account password. Click the button below to proceed:</p>
     <div style="text-align: center; margin: 28px 0;">
-      <a href="${resetUrl}" style="background-color: #4f46e5; color: #ffffff; padding: 12px 28px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">Reset Password</a>
+      <a href="${safeResetUrl}" style="background-color: #4f46e5; color: #ffffff; padding: 12px 28px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">Reset Password</a>
     </div>
     <p style="font-size: 13px; color: #64748b;">This link expires in 15 minutes. If you did not make this request, you can safely ignore this email.</p>
   </div>

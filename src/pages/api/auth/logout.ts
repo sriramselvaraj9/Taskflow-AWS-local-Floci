@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
+import { getToken } from 'next-auth/jwt';
 import { applyCors } from '@/lib/authHelper';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -11,13 +12,23 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const rawBackendUrl =
     process.env.BACKEND_URL ||
     process.env.NEXT_PUBLIC_BACKEND_URL ||
-    process.env.NEXT_PUBLIC_API_URL ||
-    'http://127.0.0.1:8000';
+    process.env.NEXT_PUBLIC_API_URL;
+  if (!rawBackendUrl) {
+    return res
+      .status(500)
+      .json({ message: 'BACKEND_URL or NEXT_PUBLIC_API_URL is not configured' });
+  }
   const cleanUrl = rawBackendUrl
     .trim()
     .replace(/\/+$/, '')
     .replace(/\/task_management\/api\/v1$/, '')
     .replace(/\/api$/, '');
+
+  const secret = process.env.NEXTAUTH_SECRET || process.env.JWT_SECRET;
+  const jwtToken = secret ? await getToken({ req, secret }).catch(() => null) : null;
+  const accessToken = (jwtToken?.accessToken as string | undefined) || undefined;
+  const refreshToken =
+    req.body?.refreshToken || (jwtToken?.refreshToken as string | undefined) || undefined;
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -25,13 +36,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const authHeader = req.headers.authorization;
   if (authHeader) {
     headers.Authorization = authHeader;
+  } else if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
   }
 
   try {
     const backendRes = await fetch(`${cleanUrl}/task_management/api/v1/auth/logout`, {
       method: 'POST',
       headers,
-      body: JSON.stringify(req.body || {}),
+      body: JSON.stringify({ refreshToken }),
     });
 
     const data = await backendRes.json().catch(() => ({ message: 'Logged out successfully' }));

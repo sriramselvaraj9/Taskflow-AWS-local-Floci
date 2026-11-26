@@ -24,7 +24,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
       currentUser.role = 'ADMIN';
 
-      // when the coloumn deleted the data is goes to the backlog space and stored in the database
+      // when the column is deleted, its tasks are moved to TODO in the database
       const result = await deleteColumn(id, currentUser);
       return res.status(200).json({
         message: 'Column deleted successfully',

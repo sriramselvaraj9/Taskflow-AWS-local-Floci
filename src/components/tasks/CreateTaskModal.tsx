@@ -5,7 +5,6 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
-import { useColumnsQuery } from '@/hooks/useColumns';
 import { useProjectsQuery } from '@/hooks/useProjects';
 import { useCreateTaskMutation } from '@/hooks/useTasks';
 import { useUsersQuery } from '@/hooks/useUsers';
@@ -19,13 +18,18 @@ import {
 import { useTaskStore } from '@/store/useTaskStore';
 import { toast } from '@/store/useToastStore';
 
+const getTodayDateString = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+
 export const CreateTaskModal: React.FC = () => {
   const { isCreateTaskOpen, setCreateTaskOpen, setCreateProjectOpen, selectedProjectId } =
     useTaskStore();
   const { data: projects = [] } = useProjectsQuery();
   const { data: users = [] } = useUsersQuery();
-  const { data: columns = [] } = useColumnsQuery();
   const createTaskMutation = useCreateTaskMutation();
+  const today = getTodayDateString();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [step1Attempted, setStep1Attempted] = useState(false);
@@ -64,22 +68,46 @@ export const CreateTaskModal: React.FC = () => {
   const currentTitle = watch('title') || '';
   const _currentDescription = watch('description') || '';
   const currentPriority = watch('priority');
+  const currentStartDate = watch('startDate') || '';
   const currentDueDate = watch('dueDate') || '';
+  const currentAssigneeId = watch('assigneeId') || '';
+
+  const selectedProject = projects.find((p) => p.id === currentProjectId);
+  const projectMemberIds = selectedProject
+    ? new Set((selectedProject.memberIds || []).filter(Boolean))
+    : null;
+  const assignableUsers = projectMemberIds
+    ? users.filter((u) => projectMemberIds.has(u.id))
+    : users;
 
   const isStep1Valid = currentTitle.trim().length >= 3 && Boolean(currentProjectId);
 
   const isStep2Valid = Boolean(currentDueDate) && Boolean(currentPriority);
   const isAllValid = isStep1Valid && isStep2Valid;
 
-  // Reset errors and touched state when modal opens
+  // Reset errors, touched state, and sync target project when modal opens
   useEffect(() => {
     if (isCreateTaskOpen) {
       setStep(1);
       setStep1Attempted(false);
       setStep2Attempted(false);
       clearErrors();
+      if (
+        selectedProjectId &&
+        selectedProjectId !== 'ALL' &&
+        projects.some((p) => p.id === selectedProjectId)
+      ) {
+        setValue('projectId', selectedProjectId);
+      }
     }
-  }, [isCreateTaskOpen, clearErrors]);
+  }, [isCreateTaskOpen, clearErrors, selectedProjectId, projects, setValue]);
+
+  // Clear assignee if switching to a project where that user is not a member
+  useEffect(() => {
+    if (currentAssigneeId && projectMemberIds && !projectMemberIds.has(currentAssigneeId)) {
+      setValue('assigneeId', '');
+    }
+  }, [currentAssigneeId, projectMemberIds, setValue]);
 
   useEffect(() => {
     if (projects.length > 0) {
@@ -144,6 +172,14 @@ export const CreateTaskModal: React.FC = () => {
           setError(field, { type: 'manual', message: issue.message });
         }
       });
+      return false;
+    }
+    if (startDate && startDate < today) {
+      setError('startDate', { type: 'manual', message: 'Start date cannot be in the past' });
+      return false;
+    }
+    if (dueDate && dueDate < today) {
+      setError('dueDate', { type: 'manual', message: 'Due date cannot be in the past' });
       return false;
     }
     clearErrors(['priority', 'assigneeId', 'startDate', 'dueDate']);
@@ -420,7 +456,7 @@ export const CreateTaskModal: React.FC = () => {
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500 cursor-pointer font-semibold shadow-xs"
               >
                 <option value="">None (Unassigned)</option>
-                {users.map((u) => (
+                {assignableUsers.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name} ({u.role})
                   </option>
@@ -442,6 +478,7 @@ export const CreateTaskModal: React.FC = () => {
                 </label>
                 <input
                   type="date"
+                  min={today}
                   {...register('startDate')}
                   className={cn(
                     'w-full bg-slate-50 border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:bg-white focus:outline-none font-semibold shadow-xs transition-colors',
@@ -465,6 +502,7 @@ export const CreateTaskModal: React.FC = () => {
                 </label>
                 <input
                   type="date"
+                  min={currentStartDate && currentStartDate >= today ? currentStartDate : today}
                   {...register('dueDate')}
                   className={cn(
                     'w-full bg-slate-50 border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:bg-white focus:outline-none font-semibold shadow-xs transition-colors',
@@ -529,31 +567,7 @@ export const CreateTaskModal: React.FC = () => {
               </div>
             </div>
 
-            <div>
-              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                Initial Column / Status
-              </label>
-              <select
-                {...register('status')}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500 cursor-pointer font-semibold shadow-xs"
-              >
-                {columns.length > 0 ? (
-                  columns.map((col) => (
-                    <option key={col.id} value={col.id}>
-                      {col.title}
-                    </option>
-                  ))
-                ) : (
-                  <>
-                    <option value="TODO">TODO</option>
-                    <option value="IN_PROGRESS">In Progress</option>
-                    <option value="IN_REVIEW">In Review</option>
-                    <option value="DONE">Done</option>
-                  </>
-                )}
-                <option value="BACKLOG">📦 Backlog Space</option>
-              </select>
-            </div>
+            <input type="hidden" {...register('status')} />
           </div>
         </div>
 

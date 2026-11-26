@@ -195,26 +195,53 @@ export const CreateProjectModal: React.FC = () => {
             )}
           </div>
 
-          {/* Assign Team Member Dropdown */}
+          {/* Assign Team Members (Multi-select) */}
           <div>
-            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-              Assign Team Member
-            </label>
-            <select
-              value={memberIds[0] || ''}
-              onChange={(e) => {
-                const val = e.target.value;
-                setValue('memberIds', val ? [val] : []);
-              }}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500 cursor-pointer font-semibold shadow-xs"
-            >
-              <option value="">None (Unassigned)</option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name} ({u.designation || u.role})
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                Assign Team Members
+              </label>
+              <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">
+                {memberIds.length} selected
+              </span>
+            </div>
+            <div className="max-h-36 overflow-y-auto bg-slate-50 border border-slate-200 rounded-xl divide-y divide-slate-100">
+              {users.length === 0 ? (
+                <p className="p-3 text-xs text-slate-400 text-center">
+                  No workspace members found.
+                </p>
+              ) : (
+                users.map((u) => {
+                  const isChecked = memberIds.includes(u.id);
+                  return (
+                    <label
+                      key={u.id}
+                      className="flex items-center justify-between px-3 py-2 hover:bg-slate-100/70 cursor-pointer transition-colors gap-2"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => {
+                            const next = isChecked
+                              ? memberIds.filter((id) => id !== u.id)
+                              : [...memberIds, u.id];
+                            setValue('memberIds', next);
+                          }}
+                          className="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer shrink-0"
+                        />
+                        <span className="text-xs font-semibold text-slate-800 truncate">
+                          {u.name}
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-semibold text-slate-500 shrink-0">
+                        {u.designation || u.role}
+                      </span>
+                    </label>
+                  );
+                })
+              )}
+            </div>
           </div>
         </div>
 

@@ -8,6 +8,7 @@ interface ConfirmModalProps {
   description?: string;
   confirmText?: string;
   cancelText?: string;
+  hideConfirm?: boolean;
   isLoading?: boolean;
   onConfirm: () => void;
   onClose: () => void;
@@ -19,6 +20,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   description = 'This action cannot be undone.',
   confirmText = 'Delete',
   cancelText = 'Cancel',
+  hideConfirm = false,
   isLoading = false,
   onConfirm,
   onClose,
@@ -28,10 +30,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
       {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-fade-in"
-        onClick={onClose}
-      />
+      <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-fade-in" />
 
       {/* Modal Dialog */}
       <div className="relative w-full max-w-md bg-white rounded-2xl border border-slate-200 p-6 shadow-2xl z-10 animate-scale-in max-h-[90vh] flex flex-col justify-between overflow-hidden">
@@ -61,16 +60,18 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           >
             {cancelText}
           </Button>
-          <Button
-            type="button"
-            variant="danger"
-            size="sm"
-            loading={isLoading}
-            onClick={onConfirm}
-            className="text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white"
-          >
-            {confirmText}
-          </Button>
+          {!hideConfirm && (
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              loading={isLoading}
+              onClick={onConfirm}
+              className="text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white"
+            >
+              {confirmText}
+            </Button>
+          )}
         </div>
       </div>
     </div>

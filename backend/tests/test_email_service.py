@@ -1,7 +1,7 @@
-"""Tests for backend email service: HTML generation, SMTP error handling, and async dispatch."""
+"""Tests for backend email service: HTML generation, Brevo REST API error handling, and async dispatch."""
 
 import pytest
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.services.email_service import build_invite_html, send_invite_email, email_service
 
@@ -22,11 +22,10 @@ def test_build_invite_html():
 
 
 @pytest.mark.asyncio
-async def test_send_invite_email_handles_smtp_failure():
-    """Ensure SMTP connection errors do not raise uncaught exceptions and return False gracefully."""
-    with patch("app.services.email_service._get_brevo_api_config", return_value=None), \
-         patch("smtplib.SMTP", side_effect=Exception("SMTP connection refused")), \
-         patch("app.services.email_service._get_smtp_credentials", return_value=("smtp.example.com", 587, "user", "secret_pass", "noreply@example.com")):
+async def test_send_invite_email_handles_api_failure():
+    """Ensure Brevo API errors do not raise uncaught exceptions and return False gracefully."""
+    with patch("app.services.email_service._get_brevo_api_config", return_value=("xkeysib-test-key-1234567890", "noreply@example.com", "TaskFlow")), \
+         patch("httpx.AsyncClient.post", side_effect=Exception("API connection refused")):
         success = await send_invite_email(
             to_email="test@example.com",
             to_name="Test User",
@@ -38,11 +37,11 @@ async def test_send_invite_email_handles_smtp_failure():
 
 @pytest.mark.asyncio
 async def test_send_invite_email_success():
-    """Verify successful SMTP dispatch flow."""
-    mock_smtp_instance = MagicMock()
-    with patch("app.services.email_service._get_brevo_api_config", return_value=None), \
-         patch("smtplib.SMTP", return_value=mock_smtp_instance), \
-         patch("app.services.email_service._get_smtp_credentials", return_value=("smtp.example.com", 587, "user", "secret_pass", "noreply@example.com")):
+    """Verify successful Brevo REST API v3 dispatch flow."""
+    mock_resp = MagicMock()
+    mock_resp.status_code = 201
+    with patch("app.services.email_service._get_brevo_api_config", return_value=("xkeysib-test-key-1234567890", "noreply@example.com", "TaskFlow")), \
+         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_resp) as mock_post:
         success = await email_service.send_invite_email(
             to_email="test@example.com",
             to_name="Test User",
@@ -51,5 +50,4 @@ async def test_send_invite_email_success():
             designation="Full Stack Dev",
         )
         assert success is True
-        assert mock_smtp_instance.starttls.called
-        assert mock_smtp_instance.sendmail.called
+        assert mock_post.called

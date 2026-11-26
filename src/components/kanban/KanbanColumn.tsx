@@ -76,7 +76,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
-                {(onMoveLeft || onMoveRight) && (
+                {!isStaticColumn && (onMoveLeft || onMoveRight) && (
                   <div className="flex items-center bg-slate-200/70 p-0.5 rounded-lg border border-slate-300/60">
                     <button
                       type="button"
@@ -139,14 +139,15 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
       {/* Delete Column Confirmation Modal */}
       <ConfirmModal
         isOpen={isDeleteModalOpen}
-        title={`Delete "${title}" Column?`}
+        title={tasks.length > 0 ? `Cannot Delete "${title}" Column` : `Delete "${title}" Column?`}
         description={
           tasks.length > 0
-            ? `Are you sure you want to delete this column? ${tasks.length} task(s) currently in this column will be safely moved to the Backlog space.`
+            ? `This column currently has ${tasks.length} task(s). You cannot delete a column that contains tasks. Please move all tasks to another column first, then delete it.`
             : `Are you sure you want to delete the "${title}" column? This action will remove the column from the board.`
         }
         confirmText="Delete Column"
-        cancelText="Cancel"
+        cancelText={tasks.length > 0 ? 'Got it' : 'Cancel'}
+        hideConfirm={tasks.length > 0}
         isLoading={deleteColumnMutation.isPending}
         onConfirm={handleDeleteConfirm}
         onClose={() => setIsDeleteModalOpen(false)}

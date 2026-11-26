@@ -35,10 +35,7 @@ export const TaskRestrictionModal: React.FC = () => {
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
       {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity animate-fade-in"
-        onClick={closeRestrictionModal}
-      />
+      <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity animate-fade-in" />
 
       {/* Modal Dialog */}
       <div className="relative w-full max-w-lg bg-white rounded-3xl border border-slate-200/90 shadow-2xl z-10 overflow-hidden animate-scale-in">

@@ -76,7 +76,6 @@ function getActivityIcon(action: ActivityAction) {
 export const NotificationBell: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState<'ALL' | 'TASKS' | 'PROJECTS_MEMBERS'>('ALL');
-  const [hasUnread, setHasUnread] = useState(true);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const { data: activities = [], isLoading, isRefetching, refetch } = useActivitiesQuery(30);
@@ -99,9 +98,6 @@ export const NotificationBell: React.FC = () => {
   }, [isOpen]);
 
   const handleOpenToggle = () => {
-    if (!isOpen) {
-      setHasUnread(false);
-    }
     setIsOpen((prev) => !prev);
   };
 

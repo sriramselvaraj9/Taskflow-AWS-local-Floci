@@ -32,7 +32,6 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task }) => {
 
   const getStatusName = (st: string | null) => {
     if (!st) return '';
-    if (st === 'BACKLOG') return 'Backlog';
     return columns.find((c) => c.id === st)?.title || st.replace('_', ' ');
   };
 
@@ -147,16 +146,13 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task }) => {
                   {col.title}
                 </option>
               ))}
-              <option value="BACKLOG">📦 Backlog</option>
             </select>
           ) : (
             <span
               title="Read-only: Only assigned member or Admin can change status"
               className="text-[10px] font-bold rounded-lg px-2 py-1 border bg-slate-100 border-slate-200 text-slate-500 select-none inline-block max-w-[95px] truncate"
             >
-              {task.status === 'BACKLOG'
-                ? 'Backlog'
-                : columns.find((c) => c.id === task.status)?.title || task.status.replace('_', ' ')}
+              {columns.find((c) => c.id === task.status)?.title || task.status.replace('_', ' ')}
             </span>
           )}
         </div>

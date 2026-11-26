@@ -85,14 +85,6 @@ export function getStatusBadgeDetails(status: TaskStatus): {
   dot: string;
 } {
   switch (status) {
-    case 'BACKLOG':
-      return {
-        label: 'Backlog',
-        bg: 'bg-zinc-100',
-        text: 'text-zinc-700',
-        border: 'border-zinc-300',
-        dot: 'bg-zinc-500',
-      };
     case 'TODO':
       return {
         label: 'TODO',
@@ -147,7 +139,7 @@ export function getUserInitials(name: string): string {
 
 /**
  * Validates step-by-step task status progression:
- * BACKLOG / TODO -> IN_PROGRESS -> IN_REVIEW -> DONE
+ * TODO -> IN_PROGRESS -> IN_REVIEW -> DONE
  */
 export function validateStatusTransition(
   fromStatus: string | null | undefined,
@@ -188,23 +180,6 @@ export function validateStatusTransition(
     }
   }
 
-  if (from === 'BACKLOG') {
-    if (to === 'DONE') {
-      return {
-        allowed: false,
-        reason:
-          'Workflow rule restricts moving directly from BACKLOG to DONE. Tasks must progress step-by-step: Backlog → To Do → In Progress → In Review → Done.',
-      };
-    }
-    if (to === 'IN_REVIEW') {
-      return {
-        allowed: false,
-        reason:
-          'Workflow rule restricts moving directly from BACKLOG to IN REVIEW. Tasks must first move to TO DO or IN PROGRESS.',
-      };
-    }
-  }
-
   return { allowed: true };
 }
 
@@ -219,15 +194,5 @@ export function isAdminRole(
   if (typeof userOrRole === 'string') {
     return userOrRole.toUpperCase() === 'ADMIN';
   }
-  if (userOrRole.role && String(userOrRole.role).toUpperCase() === 'ADMIN') {
-    return true;
-  }
-  const email = (userOrRole.email || '').trim().toLowerCase();
-  if (email === 'sriramccbp@gmail.com') {
-    return true;
-  }
-  if (userOrRole.id === 'user-admin-1') {
-    return true;
-  }
-  return false;
+  return Boolean(userOrRole.role && String(userOrRole.role).toUpperCase() === 'ADMIN');
 }

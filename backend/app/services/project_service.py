@@ -48,9 +48,14 @@ class ProjectService:
         )
         cached = await self.cache_service.get(cache_key)
         if cached is not None:
-            return cached
+            return [ProjectResponse.model_validate(item) for item in cached]
 
         projects = await self.project_dao.get_all(session)
+        if current_user and current_user.role != "ADMIN":
+            projects = [
+                p for p in projects
+                if p.owner_id == current_user.id or any(m.id == current_user.id for m in p.members)
+            ]
         serialized = [
             ProjectResponse.model_validate(p).model_dump(mode="json", by_alias=True)
             for p in projects
@@ -71,11 +76,25 @@ class ProjectService:
         )
         cached = await self.cache_service.get(cache_key)
         if cached is not None:
-            return cached
+            cached_proj = ProjectResponse.model_validate(cached)
+            if current_user and current_user.role != "ADMIN":
+                is_member = (cached_proj.owner_id == current_user.id) or (
+                    current_user.id in (cached_proj.member_ids or [])
+                )
+                if not is_member:
+                    raise PermissionDeniedException("Forbidden: You do not have access to this project")
+            return cached_proj
 
         project = await self.project_dao.get_by_id(session, project_id)
         if not project:
             raise NotFoundException(f"Project '{project_id}' not found")
+
+        if current_user and current_user.role != "ADMIN":
+            is_member = (project.owner_id == current_user.id) or any(
+                m.id == current_user.id for m in project.members
+            )
+            if not is_member:
+                raise PermissionDeniedException("Forbidden: You do not have access to this project")
 
         serialized = ProjectResponse.model_validate(project).model_dump(mode="json", by_alias=True)
         await self.cache_service.set(cache_key, serialized, ttl=settings.CACHE_TTL_PROJECTS)

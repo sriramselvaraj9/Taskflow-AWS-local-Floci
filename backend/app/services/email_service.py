@@ -1,11 +1,8 @@
 """Modern, responsive email service for TaskFlow member invitations and notifications."""
 
-import asyncio
+import html
 import logging
-import smtplib
 from datetime import datetime
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
 from pathlib import Path
 from typing import Optional, Tuple
 
@@ -28,7 +25,7 @@ jinja_env = Environment(
 
 def _get_brevo_api_config() -> Optional[Tuple[str, str, str]]:
     """Resolves Brevo REST API v3 key and sender information."""
-    api_key = getattr(settings, "BREVO_API_KEY", None) or getattr(settings, "BREVO_SMTP_KEY", None)
+    api_key = getattr(settings, "BREVO_API_KEY", None)
     if not api_key or "your_" in api_key.lower():
         return None
     api_key = api_key.strip().strip('"\'')
@@ -39,12 +36,11 @@ def _get_brevo_api_config() -> Optional[Tuple[str, str, str]]:
 
     raw_sender = (
         getattr(settings, "BREVO_FROM", None)
-        or getattr(settings, "BREVO_SENDER_EMAIL", None)
         or getattr(settings, "BREVO_USER", None)
-        or "sriramccbp@gmail.com"
+        or "noreply@taskflow.local"
     )
     sender_name = "TaskFlow Admin"
-    sender_email = "sriramccbp@gmail.com"
+    sender_email = "noreply@taskflow.local"
 
     if "<" in raw_sender and ">" in raw_sender:
         parts = raw_sender.split("<")
@@ -113,94 +109,6 @@ async def _send_brevo_api_async(
         return False
 
 
-def _get_smtp_credentials() -> Tuple[str, int, str, str, str]:
-    """Resolves SMTP connection settings with environment and settings fallbacks."""
-    host = (
-        getattr(settings, "BREVO_SMTP_HOST", None)
-        or getattr(settings, "SMTP_HOST", None)
-        or "smtp-relay.brevo.com"
-    )
-    port = (
-        getattr(settings, "BREVO_SMTP_PORT", None)
-        or getattr(settings, "SMTP_PORT", None)
-        or 587
-    )
-    user = (
-        getattr(settings, "BREVO_SMTP_USER", None)
-        or getattr(settings, "SMTP_USER", None)
-        or getattr(settings, "BREVO_USER", None)
-        or ""
-    )
-    raw_key = (
-        getattr(settings, "BREVO_SMTP_KEY", None)
-        or getattr(settings, "BREVO_API_KEY", None)
-        or getattr(settings, "SMTP_PASS", None)
-        or ""
-    )
-    key = raw_key.strip().strip('"\'') if raw_key else ""
-    while key.startswith("xkeysib-xkeysib-"):
-        key = "xkeysib-" + key[len("xkeysib-xkeysib-") :]
-
-    sender = (
-        getattr(settings, "BREVO_SENDER_EMAIL", None)
-        or getattr(settings, "BREVO_USER", None)
-        or "sriramccbp@gmail.com"
-    )
-
-    if "<" in sender and ">" in sender:
-        sender = sender.split("<")[1].split(">")[0].strip(' "\'')
-
-    return host, int(port), user.strip(), key, sender.strip(' "\'')
-
-
-def _send_smtp_sync(
-    to_email: str,
-    to_name: str,
-    invite_url: str,
-    inviter_name: str,
-    port: int,
-    designation: Optional[str] = None,
-) -> bool:
-    """Synchronous SMTP delivery helper with TLS."""
-    try:
-        host, _, smtp_user, smtp_key, sender_email = _get_smtp_credentials()
-
-        if not smtp_user or not smtp_key or "your_" in smtp_key:
-            logger.warning("SMTP credentials not configured or placeholder detected; skipping SMTP network dispatch.")
-            return False
-
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = "You're invited to join TaskFlow - Set up your account"
-        msg["From"] = f'"TaskFlow" <{sender_email}>'
-        msg["To"] = f'"{to_name}" <{to_email}>'
-
-        role_text = f" as {designation.strip()}" if designation and designation.strip() else ""
-        text_content = (
-            f"Hi {to_name},\n\n"
-            f"You have been invited to join TaskFlow by {inviter_name}{role_text}.\n\n"
-            f"Please open this link to accept the invitation and set your password:\n{invite_url}\n\n"
-            f"This link is valid for 7 days.\n\n"
-            f"- The TaskFlow Team"
-        )
-        html_content = build_invite_html(to_name, invite_url, inviter_name, designation)
-
-        msg.attach(MIMEText(text_content, "plain", "utf-8"))
-        msg.attach(MIMEText(html_content, "html", "utf-8"))
-
-        server = smtplib.SMTP(host, port, timeout=2.0)
-        server.ehlo()
-        server.starttls()
-        server.ehlo()
-        server.login(smtp_user, smtp_key)
-        server.sendmail(sender_email, [to_email], msg.as_string())
-        server.quit()
-        logger.info("Invite email sent successfully to %s via port %d", to_email, port)
-        return True
-    except Exception as e:
-        logger.warning("SMTP delivery attempt to %s on port %d failed: %s", to_email, port, str(e))
-        return False
-
-
 async def send_invite_email(
     to_email: str,
     to_name: str,
@@ -209,12 +117,9 @@ async def send_invite_email(
     designation: Optional[str] = None,
 ) -> bool:
     """
-    Asynchronously sends member invitation email.
-    1. First priority: Direct Brevo REST API v3 (HTTPS 443, never blocked by firewalls).
-    2. Fallback: SMTP relay (primary port, then fallback port 2525).
+    Asynchronously sends member invitation email via Brevo REST API v3 (HTTPS 443).
     Never blocks or crashes request execution.
     """
-    # 1. First priority: Brevo REST API v3
     brevo_cfg = _get_brevo_api_config()
     if brevo_cfg:
         api_key, sender_email, sender_name = brevo_cfg
@@ -231,26 +136,9 @@ async def send_invite_email(
         )
         if success:
             return True
-        logger.warning("Brevo REST API delivery failed; falling back to SMTP relay...")
 
-    # 2. Fallback: SMTP relay
-    _, primary_port, _, _, _ = _get_smtp_credentials()
-
-    # Attempt 1: primary port (default 587)
-    success = await asyncio.to_thread(
-        _send_smtp_sync, to_email, to_name, invite_url, inviter_name, primary_port, designation
-    )
-    if success:
-        return True
-
-    # Attempt 2: fallback port (2525)
-    logger.info("Retrying email delivery to %s on fallback port 2525...", to_email)
-    success_fallback = await asyncio.to_thread(
-        _send_smtp_sync, to_email, to_name, invite_url, inviter_name, 2525, designation
-    )
-    if not success_fallback:
-        logger.info("[DEV INVITE LINK] For %s: %s", to_email, invite_url)
-    return success_fallback
+    logger.info("[DEV INVITE LINK] For %s: %s", to_email, invite_url)
+    return False
 
 
 def build_invite_html(
@@ -308,16 +196,20 @@ def _fallback_invite_html(
     designation: Optional[str] = None,
 ) -> str:
     """Minimal inline HTML fallback if template loader encounters file issues."""
-    role_info = f" as <strong>{designation}</strong>" if designation else ""
+    safe_name = html.escape(name or "")
+    safe_inviter = html.escape(inviter_name or "Admin")
+    safe_url = html.escape(invite_url or "", quote=True)
+    safe_designation = html.escape(designation) if designation else ""
+    role_info = f" as <strong>{safe_designation}</strong>" if safe_designation else ""
     return f"""<!DOCTYPE html>
 <html>
 <body style="font-family: sans-serif; background-color: #f1f5f9; padding: 40px 20px;">
   <div style="max-width: 500px; margin: 0 auto; background: #fff; padding: 32px; border-radius: 12px; border: 1px solid #e2e8f0;">
     <h2 style="color: #4f46e5; margin-top: 0;">TaskFlow Invitation</h2>
-    <p>Hi {name},</p>
-    <p><strong>{inviter_name}</strong> invited you to join TaskFlow{role_info}.</p>
-    <p><a href="{invite_url}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 12px 24px; border-radius: 8px; text-decoration: none;">Set Password & Accept</a></p>
-    <p style="font-size: 12px; color: #64748b; margin-top: 24px;">Link: {invite_url}</p>
+    <p>Hi {safe_name},</p>
+    <p><strong>{safe_inviter}</strong> invited you to join TaskFlow{role_info}.</p>
+    <p><a href="{safe_url}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 12px 24px; border-radius: 8px; text-decoration: none;">Set Password & Accept</a></p>
+    <p style="font-size: 12px; color: #64748b; margin-top: 24px;">Link: {safe_url}</p>
   </div>
 </body>
 </html>"""
@@ -343,15 +235,17 @@ def build_password_reset_html(name: str, reset_url: str) -> str:
 
 def _fallback_reset_html(name: str, reset_url: str) -> str:
     """Minimal inline HTML fallback if password reset template file is unreadable."""
+    safe_name = html.escape(name or "")
+    safe_url = html.escape(reset_url or "", quote=True)
     return f"""<!DOCTYPE html>
 <html>
 <body style="font-family: sans-serif; background-color: #f1f5f9; padding: 40px 20px;">
   <div style="max-width: 500px; margin: 0 auto; background: #fff; padding: 32px; border-radius: 12px; border: 1px solid #e2e8f0;">
     <h2 style="color: #4f46e5; margin-top: 0;">TaskFlow Password Reset</h2>
-    <p>Hi {name},</p>
+    <p>Hi {safe_name},</p>
     <p>We received a request to reset your password. Click the link below within 15 minutes to choose a new password:</p>
-    <p><a href="{reset_url}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 12px 24px; border-radius: 8px; text-decoration: none;">Reset Password</a></p>
-    <p style="font-size: 12px; color: #64748b; margin-top: 24px;">Link: {reset_url}</p>
+    <p><a href="{safe_url}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 12px 24px; border-radius: 8px; text-decoration: none;">Reset Password</a></p>
+    <p style="font-size: 12px; color: #64748b; margin-top: 24px;">Link: {safe_url}</p>
   </div>
 </body>
 </html>"""
@@ -362,11 +256,7 @@ async def send_password_reset_email(
     to_name: str,
     reset_url: str,
 ) -> bool:
-    """
-    Asynchronously sends password reset email.
-    1. First priority: Direct Brevo REST API v3 (HTTPS 443).
-    2. Fallback: SMTP relay.
-    """
+    """Asynchronously sends password reset email via Brevo REST API v3 (HTTPS 443)."""
     subject = "Reset your TaskFlow password"
     html_content = build_password_reset_html(to_name, reset_url)
     text_content = (
@@ -402,34 +292,8 @@ async def send_password_reset_email(
         except Exception as exc:
             logger.warning("Brevo REST API password reset email failed for %s: %s", to_email, exc)
 
-    def _send_smtp() -> bool:
-        try:
-            host, port, smtp_user, smtp_key, sender_email = _get_smtp_credentials()
-            if not smtp_user or not smtp_key or "your_" in smtp_key:
-                return False
-            msg = MIMEMultipart("alternative")
-            msg["Subject"] = subject
-            msg["From"] = f'"TaskFlow" <{sender_email}>'
-            msg["To"] = f'"{to_name}" <{to_email}>'
-            msg.attach(MIMEText(text_content, "plain", "utf-8"))
-            msg.attach(MIMEText(html_content, "html", "utf-8"))
-            server = smtplib.SMTP(host, port, timeout=2.0)
-            server.ehlo()
-            server.starttls()
-            server.ehlo()
-            server.login(smtp_user, smtp_key)
-            server.sendmail(sender_email, [to_email], msg.as_string())
-            server.quit()
-            logger.info("Password reset email sent to %s via SMTP", to_email)
-            return True
-        except Exception as e:
-            logger.warning("SMTP password reset email failed: %s", e)
-            return False
-
-    success = await asyncio.to_thread(_send_smtp)
-    if not success:
-        logger.info("[DEV RESET LINK] For %s: %s", to_email, reset_url)
-    return success
+    logger.info("[DEV RESET LINK] For %s: %s", to_email, reset_url)
+    return False
 
 
 class EmailService:

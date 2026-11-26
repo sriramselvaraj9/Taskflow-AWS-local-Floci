@@ -14,8 +14,6 @@ logger = logging.getLogger("taskflow.seed")
 
 # Bcrypt hash for "AdminPass@2026"
 ADMIN_HASH = "$2a$08$6MLZwjUPsb.ljnT0PQ02oO9pNhfd.GWctFYTvlldkj/8W19eP4Lyu"
-# Bcrypt hash for "MemberPass@2026"
-MEMBER_HASH = "$2a$08$HFVFArhqzFozzjQiwG3seepzIYNCq.r1pfXdcJV90ZtAr93vgjaGe"
 
 SEED_COLUMNS = [
     {

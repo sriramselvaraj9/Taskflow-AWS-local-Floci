@@ -8,7 +8,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from app.core.config import settings
-from app.core.exceptions import RateLimitException
+from app.core.exceptions import DependencyFailureException, RateLimitException
 from app.core.redis import get_redis
 
 logger = logging.getLogger("taskflow.rate_limiter")
@@ -84,7 +84,9 @@ class RedisRateLimiter(BaseRateLimiter):
             raise
         except (RedisError, ConnectionError, TimeoutError) as exc:
             logger.error("Redis rate limiter unavailable: %s", exc)
-            # In testing/local environment without Redis running, log warning rather than crashing if mocked
+            if settings.ENVIRONMENT == "production":
+                raise DependencyFailureException("Authentication rate limiter temporarily unavailable")
+            # In testing/local environment without Redis running, log warning rather than crashing
             return 1
 
     async def reset(self, identifier: str) -> None:

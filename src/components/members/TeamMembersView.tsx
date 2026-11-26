@@ -14,6 +14,7 @@ import type React from 'react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { useTasksQuery } from '@/hooks/useTasks';
 import { useDeleteUserMutation, useUsersQuery } from '@/hooks/useUsers';
 import { formatDate, getUserInitials, isAdminRole } from '@/lib/utils';
 import { useTaskStore } from '@/store/useTaskStore';
@@ -24,6 +25,7 @@ export const TeamMembersView: React.FC = () => {
   const { data: session } = useSession();
   const { setInviteMemberOpen } = useTaskStore();
   const { data: users = [], isLoading } = useUsersQuery();
+  const { data: tasks = [] } = useTasksQuery();
   const deleteUserMutation = useDeleteUserMutation();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -271,20 +273,35 @@ export const TeamMembersView: React.FC = () => {
       </div>
 
       {/* Delete Confirmation Modal */}
-      <ConfirmModal
-        isOpen={Boolean(userToDelete)}
-        title="Delete Team Member"
-        description={`Are you sure you want to remove "${userToDelete?.name}" (${userToDelete?.email})? This will unassign any active tasks, move them to the Backlog space, and remove them from all projects. This action cannot be undone.`}
-        confirmText="Delete Member"
-        cancelText="Cancel"
-        isLoading={deleteUserMutation.isPending}
-        onConfirm={handleConfirmDelete}
-        onClose={() => {
-          if (!deleteUserMutation.isPending) {
-            setUserToDelete(null);
-          }
-        }}
-      />
+      {(() => {
+        const assignedTaskCount = userToDelete
+          ? tasks.filter((t) => t.assigneeId === userToDelete.id).length
+          : 0;
+        const hasAssignedTasks = assignedTaskCount > 0;
+        return (
+          <ConfirmModal
+            isOpen={Boolean(userToDelete)}
+            title={
+              hasAssignedTasks ? `Cannot Delete "${userToDelete?.name}"` : 'Delete Team Member'
+            }
+            description={
+              hasAssignedTasks
+                ? `"${userToDelete?.name}" is currently assigned to ${assignedTaskCount} task(s). Please reassign or unassign their tasks first before deleting this member.`
+                : `Are you sure you want to remove "${userToDelete?.name}" (${userToDelete?.email})? This will remove them from all projects. This action cannot be undone.`
+            }
+            confirmText="Delete Member"
+            cancelText={hasAssignedTasks ? 'Got it' : 'Cancel'}
+            hideConfirm={hasAssignedTasks}
+            isLoading={deleteUserMutation.isPending}
+            onConfirm={handleConfirmDelete}
+            onClose={() => {
+              if (!deleteUserMutation.isPending) {
+                setUserToDelete(null);
+              }
+            }}
+          />
+        );
+      })()}
     </div>
   );
 };

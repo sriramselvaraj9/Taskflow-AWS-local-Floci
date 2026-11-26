@@ -224,7 +224,8 @@ class AuthService:
         frontend_url: Optional[str] = None,
         client_ip: Optional[str] = None,
     ) -> ForgotPasswordResponse:
-        """Processes self-service password reset request."""
+        """Processes self-service password reset request with rate limiting."""
+        await self.rate_limiter_check(ip=client_ip or "127.0.0.1", email=f"pwdreset:{email}")
         return await self.user_service.request_password_reset(
             session=session,
             email=email,

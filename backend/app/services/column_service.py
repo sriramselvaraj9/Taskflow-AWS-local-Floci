@@ -16,7 +16,7 @@ from app.schemas.column import ColumnCreate, ColumnResponse
 from app.schemas.user import UserTokenPayload
 from app.services.activity_service import ActivityService, activity_service as default_activity_service
 
-PROTECTED_COLUMNS = {"BACKLOG", "TODO", "IN_PROGRESS", "IN_REVIEW", "DONE"}
+PROTECTED_COLUMNS = {"TODO", "IN_PROGRESS", "IN_REVIEW", "DONE"}
 
 
 class ColumnService:
@@ -34,12 +34,12 @@ class ColumnService:
         self.activity_service = activity_service or default_activity_service
         self.cache_service = cache_service or default_cache_service
 
-    async def get_columns(self, session: AsyncSession) -> List[Any]:
+    async def get_columns(self, session: AsyncSession) -> List[BoardColumn]:
         """Fetch all columns ordered by display sequence with cache-aside."""
         cache_key = self.cache_service.columns_list_key()
         cached = await self.cache_service.get(cache_key)
         if cached is not None:
-            return cached
+            return [ColumnResponse.model_validate(item) for item in cached]
 
         columns = await self.column_dao.get_all_ordered(session)
         serialized = [
@@ -135,7 +135,7 @@ class ColumnService:
         column_id: str,
         current_user: UserTokenPayload,
     ) -> Tuple[BoardColumn, int]:
-        """Delete custom column and migrate tasks to Backlog."""
+        """Delete custom column and migrate tasks to TODO."""
         normalized_id = column_id.strip()
         if normalized_id.upper() in PROTECTED_COLUMNS:
             raise WorkflowRestrictionException(
@@ -176,12 +176,12 @@ class ColumnService:
             )
             return phantom_col, 0
 
-        # Migrate all tasks under this column to BACKLOG
-        moved_tasks_count = await self.task_dao.migrate_column_tasks(
-            session=session,
-            column_id=col.id,
-            new_status="BACKLOG",
-        )
+        # Prevent deleting a column that still has tasks
+        task_count = await self.task_dao.count_by_status(session, col.id)
+        if task_count > 0:
+            raise WorkflowRestrictionException(
+                f"Cannot delete column '{col.title}' because it still contains {task_count} task(s). Please move all tasks to another column first."
+            )
 
         deleted_col = await self.column_dao.delete(session, col)
 
@@ -195,13 +195,13 @@ class ColumnService:
         await self.activity_service.log_activity(
             session=session,
             action=ActivityAction.COLUMN_DELETED,
-            details=f"Deleted column '{deleted_col.title}' and moved {moved_tasks_count} tasks to Backlog",
+            details=f"Deleted column '{deleted_col.title}'",
             user_id=current_user.id,
             user_name=current_user.name,
             user_role=current_user.role,
         )
 
-        return deleted_col, moved_tasks_count
+        return deleted_col, 0
 
 
 column_service = ColumnService()

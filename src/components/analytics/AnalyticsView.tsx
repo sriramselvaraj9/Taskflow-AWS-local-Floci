@@ -85,7 +85,6 @@ export const AnalyticsView: React.FC = () => {
 
   // Status Distribution Data for Recharts PieChart (Filtered by selected project)
   const statusCounts: Record<string, number> = {
-    BACKLOG: tasks.filter((t) => t.status === 'BACKLOG').length,
     TODO: tasks.filter((t) => t.status === 'TODO').length,
     IN_PROGRESS: tasks.filter((t) => t.status === 'IN_PROGRESS').length,
     IN_REVIEW: tasks.filter((t) => t.status === 'IN_REVIEW').length,
@@ -93,7 +92,6 @@ export const AnalyticsView: React.FC = () => {
   };
 
   const pieData = [
-    { name: 'Backlog Space', value: statusCounts.BACKLOG || 0, color: '#a1a1aa' },
     { name: 'To Do', value: statusCounts.TODO || 0, color: '#94a3b8' },
     { name: 'In Progress', value: statusCounts.IN_PROGRESS || 0, color: '#4f46e5' },
     { name: 'In Review', value: statusCounts.IN_REVIEW || 0, color: '#f59e0b' },

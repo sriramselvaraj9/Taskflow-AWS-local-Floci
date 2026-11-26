@@ -126,7 +126,7 @@ async def test_projects_crud_endpoints(async_client: AsyncClient, db_session: As
     assert res_create.json()["key"] == "BCK"
 
     # 2. Get project by ID
-    res_get = await async_client.get(f"/task_management/api/v1/projects/{proj_id}", headers=MEMBER_HEADERS)
+    res_get = await async_client.get(f"/task_management/api/v1/projects/{proj_id}", headers=ADMIN_HEADERS)
     assert res_get.status_code == 200
     assert res_get.json()["name"] == "Backend Refactor"
 

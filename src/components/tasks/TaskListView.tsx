@@ -32,7 +32,6 @@ export const TaskListView: React.FC<TaskListViewProps> = ({ tasks, isLoading }) 
 
   const getStatusName = (st: string | null) => {
     if (!st) return '';
-    if (st === 'BACKLOG') return 'Backlog';
     return columns.find((c) => c.id === st)?.title || st.replace('_', ' ');
   };
 
@@ -220,7 +219,6 @@ export const TaskListView: React.FC<TaskListViewProps> = ({ tasks, isLoading }) 
                           : 'bg-slate-100 border-slate-200 text-slate-400 opacity-60 cursor-not-allowed',
                       )}
                     >
-                      <option value="BACKLOG">📦 Backlog</option>
                       {columns.map((col) => (
                         <option key={col.id} value={col.id}>
                           {col.title}

@@ -9,53 +9,71 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    const hasBrevoKey = Boolean(
-      process.env.BREVO_API_KEY ||
-        (process.env.BREVO_SMTP_KEY?.startsWith('xkeysib-')
-          ? process.env.BREVO_SMTP_KEY
-          : undefined),
-    );
-    const hasSmtp = Boolean(
-      process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS,
-    );
-    const hasGmail = Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASS);
+    const hasBrevoKey = Boolean(process.env.BREVO_API_KEY);
+    const activeEmailProvider = hasBrevoKey
+      ? 'Brevo REST API v3 (HTTPS Port 443)'
+      : 'Not Configured (Fallback logging enabled)';
 
-    let activeEmailProvider = 'Not Configured (Fallback logging enabled)';
-    if (hasBrevoKey) {
-      activeEmailProvider = 'Brevo REST API v3 (HTTPS Port 443)';
-    } else if (hasSmtp) {
-      activeEmailProvider = 'Custom SMTP';
-    } else if (hasGmail) {
-      activeEmailProvider = 'Gmail SMTP';
+    const rawBackendUrl =
+      process.env.BACKEND_URL ||
+      process.env.NEXT_PUBLIC_BACKEND_URL ||
+      process.env.NEXT_PUBLIC_API_URL;
+
+    let backendStatus: Record<string, any> | null = null;
+    let backendReachable = false;
+
+    if (rawBackendUrl) {
+      const cleanUrl = rawBackendUrl
+        .trim()
+        .replace(/\/+$/, '')
+        .replace(/\/task_management\/api\/v1$/, '')
+        .replace(/\/api$/, '');
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 2000);
+      try {
+        const backendRes = await fetch(`${cleanUrl}/task_management/api/v1/health`, {
+          signal: controller.signal,
+        });
+        if (backendRes.ok) {
+          backendStatus = await backendRes.json().catch(() => null);
+          backendReachable = true;
+        }
+      } catch {
+        backendReachable = false;
+      } finally {
+        clearTimeout(timeoutId);
+      }
     }
+
+    const dbStatus =
+      backendStatus?.dependencies?.database || (backendReachable ? 'unknown' : 'disconnected');
+    const redisStatus =
+      backendStatus?.dependencies?.redis || (backendReachable ? 'unknown' : 'disconnected');
+    const isHealthy = backendReachable && dbStatus === 'connected' && redisStatus === 'connected';
 
     const healthData = {
       appName: 'TaskFlow',
-      apiHealth: 'operational',
-      status: 'healthy',
+      apiHealth: isHealthy ? 'operational' : 'degraded',
+      status: isHealthy ? 'healthy' : 'degraded',
       version: '0.1.1',
       timestamp: new Date().toISOString(),
       uptimeSeconds: Math.floor(process.uptime()),
       dependencies: {
-        database: 'connected',
-        redis: 'connected',
+        backend: backendReachable ? 'connected' : 'disconnected',
+        database: dbStatus,
+        redis: redisStatus,
       },
       environment: {
-        nodeEnv: process.env.NODE_ENV || 'development',
+        nodeEnv: process.env.NODE_ENV,
         nextAuthUrlConfigured: Boolean(process.env.NEXTAUTH_URL),
         nextAuthSecretConfigured: Boolean(process.env.NEXTAUTH_SECRET),
-        emailServiceReady: hasBrevoKey || hasSmtp || hasGmail,
+        emailServiceReady: hasBrevoKey,
         emailProvider: activeEmailProvider,
-        senderVerifiedEmailConfigured: Boolean(
-          process.env.BREVO_USER ||
-            process.env.BREVO_FROM ||
-            process.env.SMTP_FROM ||
-            process.env.GMAIL_USER,
-        ),
+        senderVerifiedEmailConfigured: Boolean(process.env.BREVO_USER || process.env.BREVO_FROM),
       },
     };
 
-    return res.status(200).json(healthData);
+    return res.status(isHealthy ? 200 : 503).json(healthData);
   } catch (error: any) {
     return res.status(503).json({
       appName: 'TaskFlow',

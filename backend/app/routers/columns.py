@@ -54,7 +54,7 @@ async def delete_column(
     current_user: UserTokenPayload = Depends(require_admin),
     column_service: ColumnService = Depends(get_column_service),
 ) -> ColumnDeleteResponse:
-    """Delete a custom column and migrate its tasks to Backlog (Admin only)."""
+    """Delete a custom column and migrate its tasks to TODO (Admin only)."""
     deleted_col, moved_count = await column_service.delete_column(session, id, current_user)
     return ColumnDeleteResponse(
         message="Column deleted successfully",

@@ -211,7 +211,12 @@ async def test_tasks_list_cache_aside_and_ttl():
     )
     mock_task_dao.get_filtered = AsyncMock(return_value=[sample_task])
 
-    service = TaskService(task_dao=mock_task_dao, cache_service=cache)
+    mock_project_dao = MagicMock()
+    mock_project_dao.get_all = AsyncMock(
+        return_value=[Project(id="prj_1", key="PRJ", name="P1", description="", owner_id="u1", members=[])]
+    )
+
+    service = TaskService(task_dao=mock_task_dao, project_dao=mock_project_dao, cache_service=cache)
     user = UserTokenPayload(id="u1", name="User", email="u@t.dev", role="MEMBER")
     params = TaskFilterParams(project_id="prj_1", status="IN_PROGRESS")
     session = AsyncMock()

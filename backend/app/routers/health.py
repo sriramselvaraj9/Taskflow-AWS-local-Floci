@@ -71,8 +71,8 @@ async def get_system_health() -> Dict[str, Any]:
             "nodeEnv": "development" if settings.ENVIRONMENT == "development" else settings.ENVIRONMENT,
             "nextAuthUrlConfigured": bool(settings.FRONTEND_URL),
             "nextAuthSecretConfigured": bool(settings.JWT_SECRET),
-            "emailServiceReady": bool(settings.BREVO_API_KEY or settings.SMTP_HOST),
-            "emailProvider": "SMTP / Brevo" if (settings.BREVO_API_KEY or settings.SMTP_HOST) else "Not Configured (Fallback logging enabled)",
-            "senderVerifiedEmailConfigured": bool(settings.BREVO_FROM or settings.SMTP_FROM),
+            "emailServiceReady": bool(settings.BREVO_API_KEY),
+            "emailProvider": "Brevo REST API v3" if settings.BREVO_API_KEY else "Not Configured (Fallback logging enabled)",
+            "senderVerifiedEmailConfigured": bool(settings.BREVO_FROM),
         },
     }

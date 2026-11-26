@@ -42,7 +42,6 @@ export const TaskDetailDrawer: React.FC = () => {
 
   const getStatusName = (st: string | null) => {
     if (!st) return '';
-    if (st === 'BACKLOG') return 'Backlog';
     return columns.find((c) => c.id === st)?.title || st.replace('_', ' ');
   };
 
@@ -174,10 +173,7 @@ export const TaskDetailDrawer: React.FC = () => {
   return (
     <div className="fixed inset-0 z-[60] flex justify-end">
       {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-fade-in"
-        onClick={() => setSelectedTaskId(null)}
-      />
+      <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-fade-in" />
 
       {/* Drawer Content */}
       <div className="relative w-full max-w-xl bg-white border-l border-slate-200 h-full flex flex-col shadow-2xl z-10 animate-slide-in overflow-hidden">
@@ -231,13 +227,25 @@ export const TaskDetailDrawer: React.FC = () => {
                 Task Title
               </label>
               {canEditTask ? (
-                <textarea
-                  rows={2}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Task title..."
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm sm:text-base font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 shadow-xs resize-none break-words [overflow-wrap:anywhere] leading-snug"
-                />
+                <>
+                  <textarea
+                    rows={2}
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="Task title..."
+                    className={cn(
+                      'w-full bg-slate-50 border rounded-xl p-3 text-sm sm:text-base font-bold text-slate-900 focus:outline-none focus:bg-white shadow-xs resize-none break-words [overflow-wrap:anywhere] leading-snug transition-colors',
+                      title.trim().length === 0
+                        ? 'border-rose-500 focus:border-rose-500'
+                        : 'border-slate-200 focus:border-indigo-500',
+                    )}
+                  />
+                  {title.trim().length === 0 && (
+                    <p className="text-[11px] text-rose-500 font-semibold mt-1">
+                      Task title is required. Please enter a title to save changes.
+                    </p>
+                  )}
+                </>
               ) : (
                 <h2 className="text-sm sm:text-base font-bold text-slate-900 py-1 leading-snug break-words [overflow-wrap:anywhere]">
                   {task.title}
@@ -263,7 +271,6 @@ export const TaskDetailDrawer: React.FC = () => {
                       : 'bg-slate-100 border-slate-200 text-slate-400 opacity-60 cursor-not-allowed',
                   )}
                 >
-                  <option value="BACKLOG">📦 Backlog Space</option>
                   {columns.map((col) => (
                     <option key={col.id} value={col.id}>
                       {col.title}
@@ -311,11 +318,20 @@ export const TaskDetailDrawer: React.FC = () => {
                   )}
                 >
                   <option value="">None (Unassigned)</option>
-                  {users.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name} ({u.role})
-                    </option>
-                  ))}
+                  {(() => {
+                    const taskProject = projects.find((p) => p.id === task?.projectId);
+                    const memberSet = taskProject
+                      ? new Set((taskProject.memberIds || []).filter(Boolean))
+                      : null;
+                    const projectUsers = memberSet
+                      ? users.filter((u) => memberSet.has(u.id) || u.id === assigneeId)
+                      : users;
+                    return projectUsers.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name} ({u.role})
+                      </option>
+                    ));
+                  })()}
                 </select>
               </div>
 
@@ -404,18 +420,20 @@ export const TaskDetailDrawer: React.FC = () => {
                   Reset
                 </button>
               )}
-              <Button
-                type="button"
-                variant="primary"
-                size="md"
-                disabled={!isDirty}
-                loading={updateTaskMutation.isPending}
-                onClick={handleConfirmChanges}
-                className="px-4 py-2 bg-[#4f46e5] hover:bg-[#4338ca] text-white text-xs font-bold rounded-xl shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <Save className="w-3.5 h-3.5 mr-1.5" />
-                Confirm Changes
-              </Button>
+              {title.trim().length > 0 && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  disabled={!isDirty}
+                  loading={updateTaskMutation.isPending}
+                  onClick={handleConfirmChanges}
+                  className="px-4 py-2 bg-[#4f46e5] hover:bg-[#4338ca] text-white text-xs font-bold rounded-xl shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Save className="w-3.5 h-3.5 mr-1.5" />
+                  Confirm Changes
+                </Button>
+              )}
             </div>
           </div>
         )}

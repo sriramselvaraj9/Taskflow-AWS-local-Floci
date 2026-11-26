@@ -118,7 +118,7 @@ export function useDeleteColumnMutation() {
       queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
 
       if (result.movedTasksCount > 0) {
-        toast.success(`Column deleted. ${result.movedTasksCount} task(s) moved to Backlog space.`);
+        toast.success(`Column deleted. ${result.movedTasksCount} task(s) moved to TODO.`);
       } else {
         toast.success(`Column "${result.deletedColumn?.title || 'Column'}" deleted.`);
       }

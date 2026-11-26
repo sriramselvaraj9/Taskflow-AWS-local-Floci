@@ -189,7 +189,6 @@ export const TaskBoardHeader: React.FC<TaskBoardHeaderProps> = ({
 
   const statusOptions: DropdownOption[] = [
     { value: 'ALL', label: 'All Statuses' },
-    { value: 'BACKLOG', label: 'Backlog Space', dotColor: 'bg-zinc-500' },
     ...columns.map((c) => ({
       value: c.id,
       label: c.title,

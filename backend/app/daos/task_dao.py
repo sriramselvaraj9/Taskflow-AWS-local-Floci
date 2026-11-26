@@ -60,11 +60,17 @@ class TaskDAO(BaseDAO[Task]):
         result = await session.execute(stmt)
         return list(result.scalars().all())
 
+    async def count_by_status(self, session: AsyncSession, status: str) -> int:
+        """Counts the number of tasks currently in the given status/column."""
+        stmt = select(func.count(Task.id)).where(Task.status == status)
+        result = await session.execute(stmt)
+        return int(result.scalar() or 0)
+
     async def migrate_column_tasks(
         self,
         session: AsyncSession,
         column_id: str,
-        new_status: str = "BACKLOG",
+        new_status: str = "TODO",
     ) -> int:
         """Migrates all tasks from a deleted column into a target workflow column."""
         stmt = (
@@ -80,9 +86,9 @@ class TaskDAO(BaseDAO[Task]):
         self,
         session: AsyncSession,
         user_id: str,
-        new_status: str = "BACKLOG",
+        new_status: str = "TODO",
     ) -> int:
-        """Unassigns tasks from a deleted member and resets their status to BACKLOG."""
+        """Unassigns tasks from a deleted member and resets their status to TODO."""
         stmt = (
             update(Task)
             .where(Task.assignee_id == user_id)
@@ -111,7 +117,6 @@ class TaskDAO(BaseDAO[Task]):
         status_res = await session.execute(status_stmt)
 
         status_counts: Dict[str, int] = {
-            "BACKLOG": 0,
             "TODO": 0,
             "IN_PROGRESS": 0,
             "IN_REVIEW": 0,

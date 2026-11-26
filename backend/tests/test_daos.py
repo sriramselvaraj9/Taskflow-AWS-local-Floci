@@ -48,8 +48,8 @@ async def test_user_dao_crud(db_session: AsyncSession):
 @pytest.mark.asyncio
 async def test_column_dao_ordering_and_reorder(db_session: AsyncSession):
     """Verify column ordering, max order query, and atomic reordering."""
-    col1 = BoardColumn(id="BACKLOG", title="Backlog", order=0)
-    col2 = BoardColumn(id="TODO", title="To Do", order=1)
+    col1 = BoardColumn(id="TODO", title="To Do", order=0)
+    col2 = BoardColumn(id="IN_PROGRESS", title="In Progress", order=1)
     col3 = BoardColumn(id="DONE", title="Done", order=2)
 
     await column_dao.create(db_session, col1)
@@ -57,14 +57,14 @@ async def test_column_dao_ordering_and_reorder(db_session: AsyncSession):
     await column_dao.create(db_session, col3)
 
     cols = await column_dao.get_all_ordered(db_session)
-    assert [c.id for c in cols] == ["BACKLOG", "TODO", "DONE"]
+    assert [c.id for c in cols] == ["TODO", "IN_PROGRESS", "DONE"]
 
     max_order = await column_dao.get_max_order(db_session)
     assert max_order == 2
 
     # Reorder columns
-    reordered = await column_dao.reorder(db_session, ["DONE", "TODO", "BACKLOG"])
-    assert [c.id for c in reordered] == ["DONE", "TODO", "BACKLOG"]
+    reordered = await column_dao.reorder(db_session, ["DONE", "IN_PROGRESS", "TODO"])
+    assert [c.id for c in reordered] == ["DONE", "IN_PROGRESS", "TODO"]
     assert reordered[0].order == 0
     assert reordered[2].order == 2
 
@@ -113,11 +113,9 @@ async def test_task_dao_filters_and_aggregation(db_session: AsyncSession):
     user = User(id="u_worker", name="Worker", email="worker@corp.com", role=UserRole.MEMBER)
     await user_dao.create(db_session, user)
 
-    col_backlog = BoardColumn(id="BACKLOG", title="Backlog", order=0)
-    col_todo = BoardColumn(id="TODO", title="To Do", order=1)
-    col_custom = BoardColumn(id="QA_TEST", title="QA Test", order=2)
-    col_done = BoardColumn(id="DONE", title="Done", order=3)
-    await column_dao.create(db_session, col_backlog)
+    col_todo = BoardColumn(id="TODO", title="To Do", order=0)
+    col_custom = BoardColumn(id="QA_TEST", title="QA Test", order=1)
+    col_done = BoardColumn(id="DONE", title="Done", order=2)
     await column_dao.create(db_session, col_todo)
     await column_dao.create(db_session, col_custom)
     await column_dao.create(db_session, col_done)
@@ -185,14 +183,14 @@ async def test_task_dao_filters_and_aggregation(db_session: AsyncSession):
     assert assigned_to_me == 1  # TSK-1 is assigned and not DONE
 
     # 4. Migrate column tasks
-    moved = await task_dao.migrate_column_tasks(db_session, column_id="QA_TEST", new_status="BACKLOG")
+    moved = await task_dao.migrate_column_tasks(db_session, column_id="QA_TEST", new_status="TODO")
     assert moved == 1
 
     t1_refetched = await task_dao.get_by_id(db_session, "TSK-1")
-    assert t1_refetched.status == "BACKLOG"
+    assert t1_refetched.status == "TODO"
 
     # 5. Unassign user tasks
-    unassigned = await task_dao.unassign_user_tasks(db_session, user_id="u_worker", new_status="BACKLOG")
+    unassigned = await task_dao.unassign_user_tasks(db_session, user_id="u_worker", new_status="TODO")
     assert unassigned >= 1
     assert t1_refetched.assignee_id is None
 
