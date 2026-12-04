@@ -109,7 +109,6 @@ async def set_password(
         data=data,
     )
 
-
 @router.post("/auth/forgot-password", response_model=ForgotPasswordResponse)
 async def forgot_password(
     data: ForgotPasswordRequest,

@@ -1,42 +1,55 @@
+name: taskflow
 services:
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: taskflow-backend
-    restart: unless-stopped
+    restart: "no"
     ports:
-      - "8000:8000"
+      - "${PORT}:${PORT}"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
-      APP_NAME: TaskFlow
-      ENVIRONMENT: production
-      DEBUG: "False"
-      HOST: "0.0.0.0"
-      PORT: 8000
+      APP_NAME: ${APP_NAME}
+      ENVIRONMENT: ${ENVIRONMENT}
+      DEBUG: ${DEBUG}
+      HOST: ${HOST}
+      PORT: ${PORT}
       # PostgreSQL Global DB (localdb container on host port 5432)
-      POSTGRES_SERVER: ${DOCKER_POSTGRES_SERVER:-postgres_db}
-      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
-      POSTGRES_USER: ${POSTGRES_USER:-taskflow}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-taskflow}
-      POSTGRES_DB: ${POSTGRES_DB:-mydb}
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-taskflow}:${POSTGRES_PASSWORD:-taskflow}@${DOCKER_POSTGRES_SERVER:-postgres_db}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-mydb}
+      POSTGRES_SERVER: ${DOCKER_POSTGRES_SERVER}
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      DATABASE_URL: ${DOCKER_DATABASE_URL}
       # Redis Global Cache (localdb container on host port 6379)
-      REDIS_HOST: ${DOCKER_REDIS_HOST:-redis_db}
-      REDIS_PORT: ${REDIS_PORT:-6379}
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
-      REDIS_URL: redis://${DOCKER_REDIS_HOST:-redis_db}:${REDIS_PORT:-6379}/0
+      REDIS_HOST: ${DOCKER_REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDIS_URL: ${DOCKER_REDIS_URL}
       # CORS & Auth
-      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://localhost:3002}
+      FRONTEND_URL: ${FRONTEND_URL}
+      CORS_ORIGINS: ${CORS_ORIGINS}
       JWT_SECRET: ${JWT_SECRET}
-      # Email Service (Brevo)
-      BREVO_API_KEY: ${BREVO_API_KEY:-}
-      BREVO_USER: ${BREVO_USER:-}
-      BREVO_FROM: ${BREVO_FROM:-TaskFlow Admin <noreply@taskflow.com>}
+      # Email Service (Brevo REST API v3)
+      BREVO_API_KEY: ${BREVO_API_KEY}
+      BREVO_USER: ${BREVO_USER}
+      BREVO_FROM: ${BREVO_FROM}
+      # AWS / Floci Services
+      AWS_ENDPOINT_URL: ${DOCKER_AWS_ENDPOINT_URL}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      S3_AVATAR_BUCKET: ${S3_AVATAR_BUCKET}
+      S3_PUBLIC_ENDPOINT_URL: ${S3_PUBLIC_ENDPOINT_URL}
+      MAX_AVATAR_SIZE_BYTES: ${MAX_AVATAR_SIZE_BYTES}
+      PRESIGNED_EXPIRATION_SECONDS: ${PRESIGNED_EXPIRATION_SECONDS}
+      SQS_ACTIVITY_QUEUE_NAME: ${SQS_ACTIVITY_QUEUE_NAME}
+      SQS_ACTIVITY_DLQ_NAME: ${SQS_ACTIVITY_DLQ_NAME}
+      BACKEND_SECRET_ID: ${BACKEND_SECRET_ID}
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/task_management/api/v1/health')\""]
+      test: ["CMD-SHELL", "python -c \"import os, urllib.request; port = os.getenv('PORT'); urllib.request.urlopen(f'http://localhost:{port}/task_management/api/v1/health')\""]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -50,22 +63,30 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        BACKEND_URL: http://backend:8000
-        NEXT_PUBLIC_API_URL: http://localhost:8000/api
+        BACKEND_URL: ${BACKEND_URL}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+        NEXT_PUBLIC_FILM_UI_URL: ${NEXT_PUBLIC_FILM_UI_URL}
     container_name: taskflow-frontend
-    restart: unless-stopped
+    restart: "no"
     ports:
-      - "3000:3000"
+      - "${FRONTEND_PORT}:${FRONTEND_PORT}"
     environment:
-      NODE_ENV: production
-      PORT: 3000 
-      BACKEND_URL: http://backend:8000
-      NEXT_PUBLIC_API_URL: http://localhost:8000/api
-      NEXTAUTH_URL: http://localhost:3000
-      NEXTAUTH_SECRET: ${JWT_SECRET}
-      BREVO_API_KEY: ${BREVO_API_KEY:-}
-      BREVO_USER: ${BREVO_USER:-}
-      BREVO_FROM: ${BREVO_FROM:-TaskFlow Admin <noreply@taskflow.com>}
+      NODE_ENV: ${NODE_ENV}
+      PORT: ${FRONTEND_PORT}
+      BACKEND_URL: ${BACKEND_URL}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      NEXT_PUBLIC_FILM_UI_URL: ${NEXT_PUBLIC_FILM_UI_URL}
+      NEXTAUTH_URL: ${NEXTAUTH_URL}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      BREVO_API_KEY: ${BREVO_API_KEY}
+      BREVO_USER: ${BREVO_USER}
+      BREVO_FROM: ${BREVO_FROM}
+      AWS_ENDPOINT_URL: ${DOCKER_AWS_ENDPOINT_URL}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      FRONTEND_SECRET_ID: ${FRONTEND_SECRET_ID}
+      NEXT_PUBLIC_MAX_AVATAR_SIZE_BYTES: ${MAX_AVATAR_SIZE_BYTES}
     depends_on:
       backend:
         condition: service_healthy

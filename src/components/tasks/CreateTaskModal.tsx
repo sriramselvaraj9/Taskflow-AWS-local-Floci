@@ -52,10 +52,7 @@ export const CreateTaskModal: React.FC = () => {
     defaultValues: {
       title: '',
       description: '',
-      projectId:
-        selectedProjectId && selectedProjectId !== 'ALL'
-          ? selectedProjectId
-          : projects[0]?.id || '',
+      projectId: '',
       priority: '' as any,
       assigneeId: '',
       startDate: '',
@@ -82,25 +79,20 @@ export const CreateTaskModal: React.FC = () => {
 
   const isStep1Valid = currentTitle.trim().length >= 3 && Boolean(currentProjectId);
 
-  const isStep2Valid = Boolean(currentDueDate) && Boolean(currentPriority);
+  const isStep2Valid =
+    Boolean(currentDueDate) && Boolean(currentPriority) && Boolean(currentAssigneeId);
   const isAllValid = isStep1Valid && isStep2Valid;
 
-  // Reset errors, touched state, and sync target project when modal opens
+  // Reset errors, touched state, and clear target project when modal opens
   useEffect(() => {
     if (isCreateTaskOpen) {
       setStep(1);
       setStep1Attempted(false);
       setStep2Attempted(false);
       clearErrors();
-      if (
-        selectedProjectId &&
-        selectedProjectId !== 'ALL' &&
-        projects.some((p) => p.id === selectedProjectId)
-      ) {
-        setValue('projectId', selectedProjectId);
-      }
+      setValue('projectId', '');
     }
-  }, [isCreateTaskOpen, clearErrors, selectedProjectId, projects, setValue]);
+  }, [isCreateTaskOpen, clearErrors, setValue]);
 
   // Clear assignee if switching to a project where that user is not a member
   useEffect(() => {
@@ -108,25 +100,6 @@ export const CreateTaskModal: React.FC = () => {
       setValue('assigneeId', '');
     }
   }, [currentAssigneeId, projectMemberIds, setValue]);
-
-  useEffect(() => {
-    if (projects.length > 0) {
-      const validProjectId =
-        selectedProjectId &&
-        selectedProjectId !== 'ALL' &&
-        projects.some((p) => p.id === selectedProjectId)
-          ? selectedProjectId
-          : projects[0].id;
-
-      if (
-        !currentProjectId ||
-        currentProjectId === 'ALL' ||
-        !projects.some((p) => p.id === currentProjectId)
-      ) {
-        setValue('projectId', validProjectId);
-      }
-    }
-  }, [projects, currentProjectId, selectedProjectId, setValue]);
 
   const validateStep1 = () => {
     setStep1Attempted(true);
@@ -347,6 +320,7 @@ export const CreateTaskModal: React.FC = () => {
                       : 'border-slate-200 focus:border-indigo-500',
                   )}
                 >
+                  <option value="">Select a project...</option>
                   {projects.map((proj) => (
                     <option key={proj.id} value={proj.id}>
                       [{proj.key}] {proj.name}
@@ -449,13 +423,18 @@ export const CreateTaskModal: React.FC = () => {
 
             <div>
               <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                Assignee
+                Assignee *
               </label>
               <select
                 {...register('assigneeId')}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500 cursor-pointer font-semibold shadow-xs"
+                className={cn(
+                  'w-full bg-slate-50 border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:bg-white focus:outline-none cursor-pointer font-semibold shadow-xs transition-colors',
+                  (touchedFields.assigneeId || step2Attempted) && errors.assigneeId
+                    ? 'border-rose-500 focus:border-rose-500'
+                    : 'border-slate-200 focus:border-indigo-500',
+                )}
               >
-                <option value="">None (Unassigned)</option>
+                <option value="">Select an assignee...</option>
                 {assignableUsers.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name} ({u.role})

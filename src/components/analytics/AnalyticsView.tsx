@@ -31,9 +31,25 @@ import { useTasksQuery } from '@/hooks/useTasks';
 import { useUsersQuery } from '@/hooks/useUsers';
 import { cn } from '@/lib/utils';
 import { useTaskStore } from '@/store/useTaskStore';
+import { useThemeStore } from '@/store/useThemeStore';
 
 export const AnalyticsView: React.FC = () => {
   const { selectedProjectId, setSelectedProjectId } = useTaskStore();
+  const isDark = useThemeStore((state) => state.theme === 'dark');
+
+  const tooltipContentStyle = {
+    backgroundColor: isDark ? '#0f172a' : '#ffffff',
+    borderColor: isDark ? '#334155' : '#e2e8f0',
+    color: isDark ? '#f1f5f9' : '#0f172a',
+    borderRadius: '12px',
+    fontSize: '12px',
+    fontWeight: '600',
+    boxShadow: isDark ? '0 8px 24px rgba(0,0,0,0.45)' : '0 4px 12px rgba(0,0,0,0.08)',
+  };
+  const tooltipLabelStyle = {
+    color: isDark ? '#f1f5f9' : '#0f172a',
+    marginBottom: '4px',
+  };
   const { data: stats, isLoading: isStatsLoading } = useDashboardStatsQuery(selectedProjectId);
   const { data: projects = [], isLoading: isProjectsLoading } = useProjectsQuery();
   const { data: users = [], isLoading: isUsersLoading } = useUsersQuery();
@@ -391,14 +407,9 @@ export const AnalyticsView: React.FC = () => {
                       ))}
                     </Pie>
                     <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#ffffff',
-                        borderColor: '#e2e8f0',
-                        borderRadius: '12px',
-                        fontSize: '12px',
-                        fontWeight: '600',
-                        boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-                      }}
+                      contentStyle={tooltipContentStyle}
+                      labelStyle={tooltipLabelStyle}
+                      itemStyle={{ color: isDark ? '#e2e8f0' : '#334155' }}
                     />
                   </PieChart>
                 </ResponsiveContainer>
@@ -479,34 +490,35 @@ export const AnalyticsView: React.FC = () => {
                     margin={{ top: 15, right: 20, left: -15, bottom: 25 }}
                     barGap={6}
                   >
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke={isDark ? '#334155' : '#f1f5f9'}
+                    />
                     <XAxis
                       dataKey="name"
-                      tick={{ fontSize: 11, fill: '#475569', fontWeight: 600 }}
+                      tick={{ fontSize: 11, fill: isDark ? '#94a3b8' : '#475569', fontWeight: 600 }}
                       tickFormatter={(val: string) =>
                         val && val.length > 12 ? `${val.slice(0, 11)}…` : val
                       }
                       interval={0}
                       height={40}
-                      axisLine={{ stroke: '#e2e8f0' }}
+                      axisLine={{ stroke: isDark ? '#334155' : '#e2e8f0' }}
                       tickLine={false}
                     />
                     <YAxis
                       allowDecimals={false}
-                      tick={{ fontSize: 11, fill: '#64748b' }}
-                      axisLine={{ stroke: '#e2e8f0' }}
+                      tick={{ fontSize: 11, fill: isDark ? '#94a3b8' : '#64748b' }}
+                      axisLine={{ stroke: isDark ? '#334155' : '#e2e8f0' }}
                       tickLine={false}
                     />
                     <Tooltip
-                      labelFormatter={(label) => `Member: ${label}`}
-                      contentStyle={{
-                        backgroundColor: '#ffffff',
-                        borderColor: '#e2e8f0',
-                        borderRadius: '12px',
-                        fontSize: '12px',
-                        fontWeight: '600',
-                        boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+                      cursor={{
+                        fill: isDark ? 'rgba(148, 163, 184, 0.08)' : 'rgba(148, 163, 184, 0.12)',
                       }}
+                      labelFormatter={(label) => `Member: ${label}`}
+                      contentStyle={tooltipContentStyle}
+                      labelStyle={tooltipLabelStyle}
                     />
                     <Legend
                       verticalAlign="bottom"

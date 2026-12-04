@@ -77,8 +77,13 @@ export const TaskDetailDrawer: React.FC = () => {
   const handleConfirmChanges = () => {
     if (!task) return;
 
+    if (isAdmin && !assigneeId) {
+      toast.error('Please select an assignee before saving');
+      return;
+    }
+
     // Workflow rule: Validate step-by-step transition (TODO -> IN_PROGRESS -> IN_REVIEW -> DONE)
-    const validation = validateStatusTransition(task.status, status);
+    const validation = validateStatusTransition(task.status, status, columns);
     if (!validation.allowed) {
       setStatus(task.status);
       openRestrictionModal({
@@ -304,7 +309,7 @@ export const TaskDetailDrawer: React.FC = () => {
               {/* Assignee */}
               <div>
                 <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1.5">
-                  Assignee
+                  Assignee *
                 </label>
                 <select
                   value={assigneeId}
@@ -317,7 +322,7 @@ export const TaskDetailDrawer: React.FC = () => {
                       : 'bg-slate-100 border-slate-200 text-slate-400 opacity-60 cursor-not-allowed',
                   )}
                 >
-                  <option value="">None (Unassigned)</option>
+                  <option value="">Select an assignee...</option>
                   {(() => {
                     const taskProject = projects.find((p) => p.id === task?.projectId);
                     const memberSet = taskProject

@@ -284,7 +284,7 @@ async def test_task_mutations_invalidate_relevant_caches():
     mock_task_dao = MagicMock()
     mock_project_dao = MagicMock()
     mock_column_dao = MagicMock()
-    mock_column_dao.get_by_id_ci = AsyncMock(return_value=BoardColumn(id="TODO", title="To Do", order=0))
+    mock_column_dao.get_by_id = AsyncMock(return_value=BoardColumn(id="TODO", title="To Do", order=0))
     mock_activity = MagicMock()
     mock_activity.log_activity = AsyncMock()
 

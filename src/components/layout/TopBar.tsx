@@ -1,4 +1,4 @@
-import { ChevronDown, LogOut, Mail, Menu, Shield, X } from 'lucide-react';
+import { Camera, ChevronDown, Loader2, LogOut, Mail, Menu, Shield, Upload, X } from 'lucide-react';
 import { signOut, useSession } from 'next-auth/react';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
@@ -16,14 +16,28 @@ interface TopBarProps {
 }
 
 export const TopBar: React.FC<TopBarProps> = ({ breadcrumb, onMenuClick }) => {
-  const { data: session } = useSession();
+  const { data: session, update } = useSession();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadSuccess, setUploadSuccess] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Close profile dropdown when clicking outside
+  // Sync avatar URL from session
+  useEffect(() => {
+    const sessionAvatar = (session?.user as any)?.avatarUrl;
+    if (sessionAvatar) {
+      setAvatarUrl(sessionAvatar);
+    }
+  }, [session]);
+
+  // Close profile dropdown when clicking outside (prevent closing while actively uploading)
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
+      if (isUploading) return;
       if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
         setIsProfileOpen(false);
       }
@@ -35,19 +49,98 @@ export const TopBar: React.FC<TopBarProps> = ({ breadcrumb, onMenuClick }) => {
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [isProfileOpen]);
+  }, [isProfileOpen, isUploading]);
+
+  const handleAvatarFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Reset messages
+    setUploadError(null);
+    setUploadSuccess(false);
+
+    // 1. Validate file type
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      setUploadError('Invalid format. Please upload WebP, PNG, or JPEG.');
+      return;
+    }
+
+    // 2. Validate maximum file size
+    const maxBytes = Number(process.env.NEXT_PUBLIC_MAX_AVATAR_SIZE_BYTES) || 2097152;
+    if (file.size > maxBytes) {
+      const maxMb = Math.round(maxBytes / (1024 * 1024));
+      setUploadError(`Image size exceeds ${maxMb}MB limit.`);
+      return;
+    }
+
+    // 3. Local preview immediately
+    const localPreviewUrl = URL.createObjectURL(file);
+    setAvatarUrl(localPreviewUrl);
+    setIsUploading(true);
+
+    try {
+      // 4. Request pre-signed S3 URL from backend
+      const presignRes = await fetch('/api/users/avatar/upload-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileType: file.type, fileSize: file.size }),
+      });
+
+      if (!presignRes.ok) {
+        const err = await presignRes.json().catch(() => ({}));
+        throw new Error(err.message || 'Failed to request upload authorization');
+      }
+
+      const { uploadUrl, avatarUrl: finalS3Url } = await presignRes.json();
+
+      // 5. Direct S3 Upload from Browser via PUT
+      const uploadRes = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type },
+        body: file,
+      });
+
+      if (!uploadRes.ok) {
+        throw new Error('Direct upload to S3 failed. Please try again.');
+      }
+
+      // 6. Confirm with Backend to persist avatarUrl
+      const confirmRes = await fetch('/api/users/avatar/confirm', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ avatarUrl: finalS3Url }),
+      });
+
+      if (!confirmRes.ok) {
+        const err = await confirmRes.json().catch(() => ({}));
+        throw new Error(err.message || 'Failed to save avatar reference');
+      }
+
+      setAvatarUrl(finalS3Url);
+      if (update) {
+        await update({ avatarUrl: finalS3Url });
+      }
+      setUploadSuccess(true);
+      setTimeout(() => setUploadSuccess(false), 3000);
+    } catch (err: any) {
+      setUploadError(err.message || 'Upload failed');
+    } finally {
+      setIsUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
 
   const handleSignOut = async () => {
     try {
       const accessToken = (session as any)?.accessToken;
-      const refreshToken = (session as any)?.refreshToken;
       await fetch('/api/auth/logout', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         },
-        body: JSON.stringify({ refreshToken }),
+        body: JSON.stringify({}),
       }).catch(() => {});
     } catch {
       // Ignore network errors on logout
@@ -98,8 +191,17 @@ export const TopBar: React.FC<TopBarProps> = ({ breadcrumb, onMenuClick }) => {
               className="flex items-center gap-2 sm:gap-2.5 p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl hover:bg-slate-100 transition-all cursor-pointer border border-transparent hover:border-slate-200 group text-left"
               title="View member details"
             >
-              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-900 group-hover:bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0 shadow-sm select-none transition-colors">
-                {getUserInitials(userName)}
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-900 group-hover:bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0 shadow-sm select-none transition-colors overflow-hidden">
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt={userName}
+                    className="w-full h-full object-cover"
+                    onError={() => setAvatarUrl(null)}
+                  />
+                ) : (
+                  getUserInitials(userName)
+                )}
               </div>
               <div className="hidden sm:flex flex-col">
                 <span className="text-xs font-bold text-slate-900 leading-tight max-w-[120px] md:max-w-[160px] truncate">
@@ -119,14 +221,47 @@ export const TopBar: React.FC<TopBarProps> = ({ breadcrumb, onMenuClick }) => {
               />
             </button>
 
+            {/* Hidden Avatar File Input */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/webp,image/png,image/jpeg"
+              className="hidden"
+              onChange={handleAvatarFileSelect}
+            />
+
             {/* Member Details Popover Modal */}
             {isProfileOpen && (
               <div className="absolute right-0 mt-2 w-72 sm:w-80 bg-white rounded-2xl border border-slate-200 shadow-xl p-4 z-50 animate-scale-in">
                 {/* Header with Avatar & Name */}
                 <div className="flex items-start justify-between pb-3 border-b border-slate-100">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-indigo-600 text-white text-sm font-bold flex items-center justify-center shadow-md">
-                      {getUserInitials(userName)}
+                    <div className="relative group/avatar">
+                      <div className="w-12 h-12 rounded-full bg-indigo-600 text-white text-sm font-bold flex items-center justify-center shadow-md overflow-hidden">
+                        {avatarUrl ? (
+                          <img
+                            src={avatarUrl}
+                            alt={userName}
+                            className="w-full h-full object-cover"
+                            onError={() => setAvatarUrl(null)}
+                          />
+                        ) : (
+                          getUserInitials(userName)
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={isUploading}
+                        title="Upload profile picture (WebP/PNG/JPEG, max 2MB)"
+                        className="absolute inset-0 bg-slate-950/60 rounded-full flex items-center justify-center text-white opacity-0 group-hover/avatar:opacity-100 transition-opacity cursor-pointer"
+                      >
+                        {isUploading ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-white" />
+                        ) : (
+                          <Camera className="w-4 h-4 text-white" />
+                        )}
+                      </button>
                     </div>
                     <div className="min-w-0">
                       <h4 className="text-sm font-bold text-slate-900 truncate">{userName}</h4>
@@ -134,6 +269,15 @@ export const TopBar: React.FC<TopBarProps> = ({ breadcrumb, onMenuClick }) => {
                         <Mail className="w-3 h-3 text-slate-400 shrink-0" />
                         <span className="truncate">{userEmail}</span>
                       </p>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={isUploading}
+                        className="mt-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 cursor-pointer"
+                      >
+                        <Upload className="w-3 h-3" />
+                        <span>{isUploading ? 'Uploading to S3...' : 'Change avatar'}</span>
+                      </button>
                     </div>
                   </div>
                   <button
@@ -144,6 +288,18 @@ export const TopBar: React.FC<TopBarProps> = ({ breadcrumb, onMenuClick }) => {
                     <X className="w-4 h-4" />
                   </button>
                 </div>
+
+                {/* Status messages for Avatar upload */}
+                {uploadError && (
+                  <div className="mt-2.5 p-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                    {uploadError}
+                  </div>
+                )}
+                {uploadSuccess && (
+                  <div className="mt-2.5 p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">
+                    Avatar successfully updated!
+                  </div>
+                )}
 
                 {/* Member Details Info List */}
                 <div className="py-3 space-y-2.5 text-xs">

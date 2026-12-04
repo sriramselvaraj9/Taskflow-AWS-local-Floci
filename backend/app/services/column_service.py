@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import CacheService, cache_service as default_cache_service
 from app.core.config import settings
-from app.core.exceptions import ConflictException, ValidationException, WorkflowRestrictionException
+from app.core.exceptions import ConflictException, NotFoundException, ValidationException, WorkflowRestrictionException
 from app.daos.column_dao import ColumnDAO, column_dao as default_column_dao
 from app.daos.task_dao import TaskDAO, task_dao as default_task_dao
 from app.models.activity import ActivityAction
@@ -162,19 +162,7 @@ class ColumnService:
                 col = await self.column_dao.get_by_id_ci(session, slug)
 
         if not col:
-            # Column is already not in database (idempotent delete)
-            # Invalidate caches to ensure any stale cached column list is purged
-            await self.cache_service.delete_pattern("columns:*")
-            await self.cache_service.delete_pattern("tasks:*")
-            await self.cache_service.delete_pattern("dashboard:*")
-            phantom_col = BoardColumn(
-                id=normalized_id,
-                title=normalized_id,
-                dot_color="bg-slate-900 shadow-[0_0_8px_rgba(15,23,42,0.6)]",
-                accent_color="border-slate-900",
-                order=999,
-            )
-            return phantom_col, 0
+            raise NotFoundException(f"Column '{normalized_id}' not found")
 
         # Prevent deleting a column that still has tasks
         task_count = await self.task_dao.count_by_status(session, col.id)

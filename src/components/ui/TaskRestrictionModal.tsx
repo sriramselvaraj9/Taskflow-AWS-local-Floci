@@ -61,22 +61,22 @@ export const TaskRestrictionModal: React.FC = () => {
           {/* Summary Metric Counters */}
           <div className="grid grid-cols-2 gap-3">
             {/* Total Item Box */}
-            <div className="bg-[#fef9c3]/70 border border-yellow-200/80 rounded-2xl p-3 text-center">
-              <span className="block text-xs font-semibold text-slate-700">Total Item</span>
-              <span className="block text-xl font-bold text-slate-900 mt-0.5">1</span>
+            <div className="bg-[#fef9c3]/70 dark:bg-amber-950/50 border border-yellow-200/80 dark:border-amber-700/40 rounded-2xl p-3 text-center">
+              <span className="block text-xs font-semibold text-slate-700 dark:text-amber-200">Total Item</span>
+              <span className="block text-xl font-bold text-slate-900 dark:text-amber-100 mt-0.5">1</span>
             </div>
 
             {/* Failed Item Box */}
-            <div className="bg-[#fee2e2]/60 border border-rose-200/80 rounded-2xl p-3 text-center">
-              <span className="block text-xs font-semibold text-slate-700">Failed Item</span>
-              <span className="block text-xl font-bold text-rose-600 mt-0.5">1</span>
+            <div className="bg-[#fee2e2]/60 dark:bg-rose-950/50 border border-rose-200/80 dark:border-rose-700/40 rounded-2xl p-3 text-center">
+              <span className="block text-xs font-semibold text-slate-700 dark:text-rose-200">Failed Item</span>
+              <span className="block text-xl font-bold text-rose-600 dark:text-rose-400 mt-0.5">1</span>
             </div>
           </div>
 
           {/* Details Table Container */}
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 overflow-hidden shadow-2xs">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-700/60 bg-slate-50/70 dark:bg-slate-800/70 overflow-hidden shadow-2xs">
             {/* Table Header */}
-            <div className="grid grid-cols-12 bg-slate-100/90 px-4 py-2.5 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+            <div className="grid grid-cols-12 bg-slate-100/90 dark:bg-slate-900/60 px-4 py-2.5 border-b border-slate-200 dark:border-slate-700/60 text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
               <div className="col-span-6 sm:col-span-5">Item Name</div>
               <div className="col-span-6 sm:col-span-7">Remarks</div>
             </div>

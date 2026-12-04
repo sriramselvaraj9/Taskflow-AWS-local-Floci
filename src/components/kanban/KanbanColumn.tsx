@@ -1,11 +1,20 @@
-import { ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react';
+import {
+  CheckCircle2,
+  CircleDashed,
+  Clock,
+  Columns3,
+  Eye,
+  Plus,
+} from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import type React from 'react';
 import { useState } from 'react';
-import { ConfirmModal } from '@/components/ui/ConfirmModal';
-import { useDeleteColumnMutation } from '@/hooks/useColumns';
-import { cn, isAdminRole } from '@/lib/utils';
+import { useColumnsQuery } from '@/hooks/useColumns';
+import { useProjectsQuery } from '@/hooks/useProjects';
+import { useUpdateTaskMutation } from '@/hooks/useTasks';
+import { cn, isAdminRole, validateStatusTransition } from '@/lib/utils';
 import { useTaskStore } from '@/store/useTaskStore';
+import { toast } from '@/store/useToastStore';
 import type { Task, TaskStatus } from '@/types';
 import { TaskCard } from './TaskCard';
 
@@ -21,42 +30,150 @@ interface KanbanColumnProps {
   canMoveRight?: boolean;
 }
 
+const COLUMN_STATUS_ICON: Record<
+  string,
+  { icon: React.ComponentType<{ className?: string }>; className: string }
+> = {
+  TODO: {
+    icon: CircleDashed,
+    className: 'bg-slate-100 text-slate-600 border-slate-200/80',
+  },
+  IN_PROGRESS: {
+    icon: Clock,
+    className: 'bg-indigo-50 text-indigo-600 border-indigo-200/80',
+  },
+  IN_REVIEW: {
+    icon: Eye,
+    className: 'bg-amber-50 text-amber-600 border-amber-200/80',
+  },
+  DONE: {
+    icon: CheckCircle2,
+    className: 'bg-emerald-50 text-emerald-600 border-emerald-200/80',
+  },
+};
+
 export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   id,
   title,
   tasks,
-  dotColor = 'bg-slate-900 shadow-[0_0_6px_rgba(15,23,42,0.6)]',
-  onMoveLeft,
-  onMoveRight,
-  canMoveLeft = false,
-  canMoveRight = false,
 }) => {
   const { data: session } = useSession();
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-  const { setCreateTaskOpen } = useTaskStore();
-  const deleteColumnMutation = useDeleteColumnMutation();
+  const [isDragOver, setIsDragOver] = useState(false);
+  const { setCreateTaskOpen, openRestrictionModal } = useTaskStore();
+  const updateTaskMutation = useUpdateTaskMutation();
+  const { data: columns = [] } = useColumnsQuery();
+  const { data: projects = [] } = useProjectsQuery();
 
   const isAdmin = isAdminRole(session?.user);
-  const isStaticColumn = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'].includes(id.toUpperCase());
+  const statusMeta = COLUMN_STATUS_ICON[id.toUpperCase()] ?? {
+    icon: Columns3,
+    className: 'bg-slate-100 text-slate-600 border-slate-200/80',
+  };
+  const StatusIcon = statusMeta.icon;
 
-  const handleDeleteConfirm = () => {
-    deleteColumnMutation.mutate(id, {
-      onSuccess: () => {
-        setIsDeleteModalOpen(false);
+  const getStatusName = (st: string | null) => {
+    if (!st) return '';
+    return columns.find((c) => c.id === st)?.title || st.replace('_', ' ');
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+  };
+
+  const handleDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragOver(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+      setIsDragOver(false);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragOver(false);
+
+    const rawPayload = e.dataTransfer.getData('application/x-taskflow-task');
+    if (!rawPayload) return;
+
+    let droppedTask: { id: string; status: TaskStatus; title: string; projectId?: string };
+    try {
+      droppedTask = JSON.parse(rawPayload);
+    } catch {
+      return;
+    }
+
+    if (!droppedTask?.id || droppedTask.status === id) return;
+
+    const project = projects.find((p) => p.id === droppedTask.projectId);
+    const validation = validateStatusTransition(droppedTask.status, id, columns);
+    if (!validation.allowed) {
+      openRestrictionModal({
+        taskTitle: droppedTask.title,
+        taskId: droppedTask.id,
+        projectKey: project?.key || 'TASK',
+        fromStatus: getStatusName(droppedTask.status),
+        toStatus: getStatusName(id),
+        remarks: validation.reason,
+      });
+      return;
+    }
+
+    updateTaskMutation.mutate(
+      {
+        id: droppedTask.id,
+        updates: { status: id },
       },
-      onError: () => {
-        setIsDeleteModalOpen(false);
+      {
+        onSuccess: () => {
+          toast.success(`Moved "${droppedTask.title}" to ${title}`);
+        },
+        onError: (err: any) => {
+          if (
+            err.message?.toLowerCase().includes('restrict') ||
+            err.message?.toLowerCase().includes('todo to done')
+          ) {
+            openRestrictionModal({
+              taskTitle: droppedTask.title,
+              taskId: droppedTask.id,
+              projectKey: project?.key || 'TASK',
+              fromStatus: getStatusName(droppedTask.status),
+              toStatus: title,
+              remarks: err.message,
+            });
+          } else {
+            toast.error(err.message || 'Failed to move task');
+          }
+        },
       },
-    });
+    );
   };
 
   return (
-    <>
-      <div className="flex flex-col min-w-[270px] sm:min-w-[290px] flex-1 rounded-2xl bg-slate-200/50 border border-slate-200/80 transition-all duration-200 min-h-[520px] shrink-0">
+      <div
+        onDragOver={handleDragOver}
+        onDragEnter={handleDragEnter}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className={cn(
+          'flex flex-col min-w-[270px] sm:min-w-[290px] flex-1 rounded-2xl bg-slate-200/50 border border-slate-200/80 transition-all duration-200 min-h-[520px] shrink-0',
+          isDragOver && 'ring-2 ring-indigo-500/60 border-indigo-400 bg-indigo-50/40',
+        )}
+      >
         {/* Column header */}
         <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-slate-200/60">
           <div className="flex items-center gap-2 min-w-0">
-            <span className={cn('w-2.5 h-2.5 rounded-full shrink-0', dotColor)} />
+            <div
+              className={cn(
+                'w-6 h-6 rounded-md border flex items-center justify-center shrink-0',
+                statusMeta.className,
+              )}
+            >
+              <StatusIcon className="w-3.5 h-3.5" />
+            </div>
             <span className="text-xs font-bold text-slate-800 uppercase tracking-wider truncate">
               {title}
             </span>
@@ -67,58 +184,14 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
 
           <div className="flex items-center gap-1 shrink-0">
             {isAdmin && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setCreateTaskOpen(true)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer"
-                  title={`Add task to ${title}`}
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-                {!isStaticColumn && (onMoveLeft || onMoveRight) && (
-                  <div className="flex items-center bg-slate-200/70 p-0.5 rounded-lg border border-slate-300/60">
-                    <button
-                      type="button"
-                      onClick={onMoveLeft}
-                      disabled={!canMoveLeft}
-                      className={cn(
-                        'p-1 rounded-md transition-colors',
-                        canMoveLeft
-                          ? 'text-slate-600 hover:text-indigo-600 hover:bg-white cursor-pointer'
-                          : 'text-slate-300 cursor-not-allowed opacity-40',
-                      )}
-                      title={canMoveLeft ? `Move "${title}" left` : 'Already at first position'}
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onMoveRight}
-                      disabled={!canMoveRight}
-                      className={cn(
-                        'p-1 rounded-md transition-colors',
-                        canMoveRight
-                          ? 'text-slate-600 hover:text-indigo-600 hover:bg-white cursor-pointer'
-                          : 'text-slate-300 cursor-not-allowed opacity-40',
-                      )}
-                      title={canMoveRight ? `Move "${title}" right` : 'Already at last position'}
-                    >
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
-                {!isStaticColumn && (
-                  <button
-                    type="button"
-                    onClick={() => setIsDeleteModalOpen(true)}
-                    className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                    title={`Delete custom column ${title}`}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </>
+              <button
+                type="button"
+                onClick={() => setCreateTaskOpen(true)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer"
+                title={`Add task to ${title}`}
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
             )}
           </div>
         </div>
@@ -135,23 +208,5 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
           )}
         </div>
       </div>
-
-      {/* Delete Column Confirmation Modal */}
-      <ConfirmModal
-        isOpen={isDeleteModalOpen}
-        title={tasks.length > 0 ? `Cannot Delete "${title}" Column` : `Delete "${title}" Column?`}
-        description={
-          tasks.length > 0
-            ? `This column currently has ${tasks.length} task(s). You cannot delete a column that contains tasks. Please move all tasks to another column first, then delete it.`
-            : `Are you sure you want to delete the "${title}" column? This action will remove the column from the board.`
-        }
-        confirmText="Delete Column"
-        cancelText={tasks.length > 0 ? 'Got it' : 'Cancel'}
-        hideConfirm={tasks.length > 0}
-        isLoading={deleteColumnMutation.isPending}
-        onConfirm={handleDeleteConfirm}
-        onClose={() => setIsDeleteModalOpen(false)}
-      />
-    </>
   );
 };

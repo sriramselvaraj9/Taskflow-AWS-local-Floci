@@ -56,6 +56,10 @@ COPY --chown=appuser:taskflow app ./app
 COPY --chown=appuser:taskflow pytest.ini ./
 COPY --chown=appuser:taskflow tests ./tests
 
+# Copy pre-deployment verification scripts
+COPY --chown=appuser:taskflow scripts ./scripts
+RUN chmod +x ./scripts/*.sh
+
 # Run container as non-root user
 USER appuser
 
@@ -63,7 +67,7 @@ EXPOSE 8000
 
 # Container health check querying application health endpoint using dynamic PORT and generous start period
 HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 \
-    CMD python -c "import os, urllib.request; port = os.getenv('PORT', '8000'); urllib.request.urlopen(f'http://localhost:{port}/task_management/api/v1/health')" || exit 1
+    CMD python -c "import os, urllib.request; port = os.getenv('PORT'); urllib.request.urlopen(f'http://localhost:{port}/task_management/api/v1/health')" || exit 1
 
-# Start FastAPI application via Uvicorn
-CMD ["sh", "-c", "uvicorn app.main:app --host ${HOST:-0.0.0.0} --port ${PORT:-8000}"]
+# Start FastAPI application via pre-deployment safety gate before starting Uvicorn
+CMD ["sh", "-c", "./scripts/pre-deployment.sh && exec uvicorn app.main:app --host ${HOST} --port ${PORT}"]

@@ -11,6 +11,7 @@ import { CreateTaskModal } from '@/components/tasks/CreateTaskModal';
 import { TaskDetailDrawer } from '@/components/tasks/TaskDetailDrawer';
 import { TaskRestrictionModal } from '@/components/ui/TaskRestrictionModal';
 import { InviteMemberModal } from '@/components/users/InviteMemberModal';
+import { useTaskStore } from '@/store/useTaskStore';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -36,6 +37,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const { data: session, status } = useSession();
   const router = useRouter();
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+  const {
+    isCreateTaskOpen,
+    isCreateProjectOpen,
+    isInviteMemberOpen,
+    selectedTaskId,
+    selectedProjectIdForDetail,
+  } = useTaskStore();
 
   useEffect(() => {
     if (status === 'unauthenticated' && router.isReady) {
@@ -98,12 +106,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           </main>
         </div>
 
-        {/* Global Modals & Drawers */}
-        <CreateTaskModal />
-        <CreateProjectModal />
-        <InviteMemberModal />
-        <TaskDetailDrawer />
-        <ProjectDetailDrawer />
+        {/* Global Modals & Drawers (mounted only when active to avoid unnecessary background queries) */}
+        {isCreateTaskOpen && <CreateTaskModal />}
+        {isCreateProjectOpen && <CreateProjectModal />}
+        {isInviteMemberOpen && <InviteMemberModal />}
+        {selectedTaskId && <TaskDetailDrawer />}
+        {selectedProjectIdForDetail && <ProjectDetailDrawer />}
         <TaskRestrictionModal />
       </div>
     </>

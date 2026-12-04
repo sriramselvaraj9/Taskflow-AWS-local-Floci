@@ -152,7 +152,7 @@ class TaskService:
         # Object-level project membership check
         if current_user.role != "ADMIN":
             is_member = (project.owner_id == current_user.id) or any(
-                m.id == current_user.id for m in project.members
+                m.id == current_user.id for m in project.members 
             )
             if not is_member:
                 raise PermissionDeniedException("Forbidden: You must be a project member to create tasks in this project")
@@ -170,23 +170,31 @@ class TaskService:
                     raise ValidationException("Assignee is not an enrolled member of this project")
 
         clean_status = (data.status or "TODO").strip()
-        col = await self.column_dao.get_by_id_ci(session, clean_status)
+        col = await self.column_dao.get_by_id(session, clean_status)
         if not col:
             raise ValidationException(f"Workflow status column '{clean_status}' does not exist")
+        if col.id == "DONE":
+            raise ValidationException("Tasks cannot be created with 'DONE' as their initial status")
         status_val = col.id
 
-        due = (
-            data.due_date
-            if isinstance(data.due_date, date)
-            else date.fromisoformat(str(data.due_date).split("T")[0])
-        )
-        start = None
-        if data.start_date:
-            start = (
-                data.start_date
-                if isinstance(data.start_date, date)
-                else date.fromisoformat(str(data.start_date).split("T")[0])
+        try:
+            due = (
+                data.due_date
+                if isinstance(data.due_date, date)
+                else date.fromisoformat(str(data.due_date).split("T")[0])
             )
+            start = None
+            if data.start_date:
+                start = (
+                    data.start_date
+                    if isinstance(data.start_date, date)
+                    else date.fromisoformat(str(data.start_date).split("T")[0])
+                )
+        except ValueError as exc:
+            raise ValidationException(f"Invalid date format: {exc}") from exc
+
+        if start and due and start > due:
+            raise ValidationException("Start date cannot be after due date")
 
         task_id = f"{project.key}-{uuid.uuid4().hex[:6].upper()}"
 
@@ -257,18 +265,32 @@ class TaskService:
         # 1. Workflow validation
         if data.status is not None and data.status != task.status:
             target_status = data.status.strip()
-            col = await self.column_dao.get_by_id_ci(session, target_status)
-            if not col:
-                raise ValidationException(f"Workflow status column '{target_status}' does not exist")
-            target_status = col.id
+            ordered_cols = await self.column_dao.get_all_ordered(session)
+            col_indices = {c.id: (idx, c) for idx, c in enumerate(ordered_cols)}
 
-            # Validate against illegal transition rules
-            transition = (task.status.upper(), target_status.upper())
-            if transition in ILLEGAL_TRANSITIONS:
-                raise WorkflowRestrictionException(
-                    f"Invalid workflow transition from '{task.status}' to '{target_status}'. "
-                    "Progression must proceed sequentially: TODO -> IN_PROGRESS -> IN_REVIEW -> DONE"
-                )
+            target_entry = col_indices.get(target_status)
+            if not target_entry:
+                raise ValidationException(f"Workflow status column '{target_status}' does not exist")
+
+            to_idx, target_col = target_entry
+            target_status = target_col.id
+
+            from_entry = col_indices.get(task.status)
+            if from_entry:
+                from_idx, _ = from_entry
+                if to_idx > from_idx + 1:
+                    next_col = ordered_cols[from_idx + 1]
+                    raise WorkflowRestrictionException(
+                        f"Invalid workflow transition from '{task.status}' to '{target_status}'. "
+                        f"Progression must move one step at a time (next allowed: '{next_col.title}')."
+                    )
+            else:
+                transition = (task.status.upper(), target_status.upper())
+                if transition in ILLEGAL_TRANSITIONS:
+                    raise WorkflowRestrictionException(
+                        f"Invalid workflow transition from '{task.status}' to '{target_status}'. "
+                        "Progression must proceed sequentially: TODO -> IN_PROGRESS -> IN_REVIEW -> DONE"
+                    )
 
             task.status = target_status
             status_changed = True
@@ -285,22 +307,28 @@ class TaskService:
                 task.assignee_id = None
 
         # 3. Dates validation
-        if data.due_date is not None:
-            task.due_date = (
-                data.due_date
-                if isinstance(data.due_date, date)
-                else date.fromisoformat(str(data.due_date).split("T")[0])
-            )
-        if data.start_date is not None:
-            clean_start = str(data.start_date).strip() if data.start_date else ""
-            if clean_start:
-                task.start_date = (
-                    data.start_date
-                    if isinstance(data.start_date, date)
-                    else date.fromisoformat(clean_start.split("T")[0])
+        try:
+            if data.due_date is not None:
+                task.due_date = (
+                    data.due_date
+                    if isinstance(data.due_date, date)
+                    else date.fromisoformat(str(data.due_date).split("T")[0])
                 )
-            else:
-                task.start_date = None
+            if data.start_date is not None:
+                clean_start = str(data.start_date).strip() if data.start_date else ""
+                if clean_start:
+                    task.start_date = (
+                        data.start_date
+                        if isinstance(data.start_date, date)
+                        else date.fromisoformat(clean_start.split("T")[0])
+                    )
+                else:
+                    task.start_date = None
+        except ValueError as exc:
+            raise ValidationException(f"Invalid date format: {exc}") from exc
+
+        if task.start_date and task.due_date and task.start_date > task.due_date:
+            raise ValidationException("Start date cannot be after due date")
 
         # 4. Content updates
         if data.title is not None:
@@ -352,13 +380,13 @@ class TaskService:
         task_id: str,
         current_user: UserTokenPayload,
     ) -> Task:
-        """Delete task and record audit log (Admin or task creator only)."""
+        """Delete task and record audit log (Admin only)."""
+        if current_user.role != "ADMIN":
+            raise PermissionDeniedException("Forbidden: Only administrators can delete tasks")
+
         task = await self.task_dao.get_by_id(session, task_id)
         if not task:
             raise NotFoundException(f"Task '{task_id}' not found")
-
-        if current_user.role != "ADMIN" and task.created_by_id != current_user.id:
-            raise PermissionDeniedException("Forbidden: Only administrators or the task creator can delete tasks")
 
         deleted = await self.task_dao.delete(session, task)
 

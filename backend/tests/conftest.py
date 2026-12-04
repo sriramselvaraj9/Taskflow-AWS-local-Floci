@@ -1,6 +1,7 @@
 """Pytest configuration and fixtures for testing."""
 
 import asyncio
+from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 import pytest
 import pytest_asyncio
@@ -21,10 +22,25 @@ from app.core.rate_limiter import rate_limiter
 from app.core.redis import set_redis_client
 from app.core.redis_session import redis_session_service
 from app.main import app
+from app.services.sqs_producer import sqs_producer
 from tests.fake_redis import FakeRedis
 
 # Force testing environment for isolated, non-blocking test execution
 settings.ENVIRONMENT = "testing"
+
+
+@pytest.fixture(scope="session", autouse=True)
+def disable_app_lifespan():
+    """Replaces FastAPI lifespan with a no-op during tests to avoid real Redis/DB/SQS connections."""
+    original_lifespan = app.router.lifespan_context
+
+    @asynccontextmanager
+    async def noop_lifespan(_app):
+        yield
+
+    app.router.lifespan_context = noop_lifespan
+    yield
+    app.router.lifespan_context = original_lifespan
 
 
 @pytest.fixture(autouse=True)
@@ -40,6 +56,15 @@ def auto_mock_redis():
     redis_session_service._redis = None
     rate_limiter._redis = None
     cache_service._redis = None
+
+
+@pytest.fixture(autouse=True)
+def auto_mock_sqs(monkeypatch):
+    """Prevents tests from attempting real network calls to SQS/Floci during activity logging."""
+    def _mock_send_activity_event(*args, **kwargs):
+        return {"success": False, "event_id": kwargs.get("event_id", "test_evt"), "error": "mocked"}
+
+    monkeypatch.setattr(sqs_producer, "send_activity_event", _mock_send_activity_event)
 
 
 

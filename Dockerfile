@@ -23,12 +23,16 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1
 
 # Build-time argument for server-side Next.js rewrites and SSR proxying
-ARG BACKEND_URL=http://backend:8000
+ARG BACKEND_URL
 ENV BACKEND_URL=$BACKEND_URL
 
 # Build-time argument for browser-accessible API endpoint
-ARG NEXT_PUBLIC_API_URL=http://localhost:8000/task_management/api/v1
+ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+
+# Build-time argument for film UI URL
+ARG NEXT_PUBLIC_FILM_UI_URL
+ENV NEXT_PUBLIC_FILM_UI_URL=$NEXT_PUBLIC_FILM_UI_URL
 
 RUN npm run build
 
@@ -51,6 +55,7 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/next.config.js ./next.config.js
+COPY --from=builder --chown=nextjs:nodejs /app/src/scripts ./src/scripts
 
 USER nextjs
 

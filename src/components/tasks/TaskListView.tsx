@@ -44,7 +44,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({ tasks, isLoading }) 
     const newStatus = e.target.value as TaskStatus;
 
     // Workflow rule: Validate step-by-step transition (TODO -> IN_PROGRESS -> IN_REVIEW -> DONE)
-    const validation = validateStatusTransition(task.status, newStatus);
+    const validation = validateStatusTransition(task.status, newStatus, columns);
     if (!validation.allowed) {
       e.target.value = task.status; // Revert select
       openRestrictionModal({

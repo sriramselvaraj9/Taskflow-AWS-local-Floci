@@ -7,7 +7,6 @@ import {
   ExternalLink,
   Mail,
   Send,
-  ShieldCheck,
 } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
@@ -317,15 +316,6 @@ export const InviteMemberModal: React.FC = () => {
                 />
                 <Briefcase className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               </div>
-            </div>
-
-            {/* Security Info Card */}
-            <div className="p-3 bg-indigo-50/70 border border-indigo-100/80 rounded-xl flex items-start gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-indigo-600 mt-0.5 shrink-0" />
-              <p className="text-[11px] text-indigo-900/80 leading-relaxed font-medium">
-                An email with a secure registration link will be sent to the member so they can set
-                their own password and activate their account.
-              </p>
             </div>
 
             {/* Actions */}

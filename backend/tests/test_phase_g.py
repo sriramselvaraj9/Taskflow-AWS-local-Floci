@@ -320,8 +320,8 @@ async def test_health_endpoint_probes_dependencies_without_exposing_secrets():
 
         # Contract keys present
         assert data["service"] == "TaskFlow"
-        assert data["message"] == "APIs are running successfully"
-        assert "timestamp" in data
+        assert data["status"] in ("healthy", "degraded")
+        assert "dependencies" in data
 
         # Zero actual secret credentials or connection URLs in payload
         assert settings.POSTGRES_PASSWORD not in res.text

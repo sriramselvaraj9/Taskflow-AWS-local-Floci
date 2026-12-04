@@ -9,11 +9,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    const hasBrevoKey = Boolean(process.env.BREVO_API_KEY);
-    const activeEmailProvider = hasBrevoKey
-      ? 'Brevo REST API v3 (HTTPS Port 443)'
-      : 'Not Configured (Fallback logging enabled)';
-
     const rawBackendUrl =
       process.env.BACKEND_URL ||
       process.env.NEXT_PUBLIC_BACKEND_URL ||
@@ -52,9 +47,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const isHealthy = backendReachable && dbStatus === 'connected' && redisStatus === 'connected';
 
     const healthData = {
-      appName: 'TaskFlow',
-      apiHealth: isHealthy ? 'operational' : 'degraded',
       status: isHealthy ? 'healthy' : 'degraded',
+      service: 'TaskFlow',
       version: '0.1.1',
       timestamp: new Date().toISOString(),
       uptimeSeconds: Math.floor(process.uptime()),
@@ -63,22 +57,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         database: dbStatus,
         redis: redisStatus,
       },
-      environment: {
-        nodeEnv: process.env.NODE_ENV,
-        nextAuthUrlConfigured: Boolean(process.env.NEXTAUTH_URL),
-        nextAuthSecretConfigured: Boolean(process.env.NEXTAUTH_SECRET),
-        emailServiceReady: hasBrevoKey,
-        emailProvider: activeEmailProvider,
-        senderVerifiedEmailConfigured: Boolean(process.env.BREVO_USER || process.env.BREVO_FROM),
-      },
     };
 
     return res.status(isHealthy ? 200 : 503).json(healthData);
   } catch (error: any) {
     return res.status(503).json({
-      appName: 'TaskFlow',
-      apiHealth: 'degraded',
       status: 'unhealthy',
+      service: 'TaskFlow',
       version: '0.1.1',
       error: error.message || 'Service Unavailable',
       timestamp: new Date().toISOString(),

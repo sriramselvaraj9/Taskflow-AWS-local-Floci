@@ -205,11 +205,16 @@ export const TaskBoardHeader: React.FC<TaskBoardHeaderProps> = ({
 
   const assigneeOptions: DropdownOption[] = [
     { value: 'ALL', label: 'All Assignees' },
-    ...users.map((u) => ({
-      value: u.id,
-      label: u.name,
-      avatarText: getUserInitials(u.name),
-    })),
+    ...users.map((u) => {
+      const isCurrentUser =
+        (session?.user?.id && u.id === session.user.id) ||
+        (session?.user?.email && u.email?.toLowerCase() === session.user.email.toLowerCase());
+      return {
+        value: u.id,
+        label: isCurrentUser ? `${u.name} (You)` : u.name,
+        avatarText: getUserInitials(u.name),
+      };
+    }),
   ];
 
   return (

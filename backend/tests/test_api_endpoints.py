@@ -31,15 +31,13 @@ MEMBER_HEADERS = {
 
 @pytest.mark.asyncio
 async def test_health_endpoint(async_client: AsyncClient):
-    """Verify GET /api/health returns operational telemetry."""
+    """Verify GET /api/health returns simplified operational telemetry."""
     res = await async_client.get("/task_management/api/v1/health")
     assert res.status_code == 200
     data = res.json()
-    assert data["appName"] == "TaskFlow"
-    assert data["apiHealth"] in ("operational", "degraded")
+    assert data["service"] == "TaskFlow"
     assert data["status"] in ("healthy", "degraded")
     assert "dependencies" in data
-    assert "environment" in data
 
 
 @pytest.mark.asyncio

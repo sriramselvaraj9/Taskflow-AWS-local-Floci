@@ -34,8 +34,6 @@ export const ProjectDetailDrawer: React.FC = () => {
     selectedProjectIdForDetail,
     setSelectedProjectIdForDetail,
     setSelectedTaskId,
-    setSelectedProjectId,
-    setCreateTaskOpen,
   } = useTaskStore();
 
   const { data: project, isLoading: isProjectLoading } = useProjectQuery(
@@ -44,6 +42,7 @@ export const ProjectDetailDrawer: React.FC = () => {
   const { data: users = [] } = useUsersQuery();
   const { data: projectTasks = [], isLoading: isTasksLoading } = useTasksQuery(
     selectedProjectIdForDetail ? { projectId: selectedProjectIdForDetail } : undefined,
+    Boolean(selectedProjectIdForDetail),
   );
 
   const updateProjectMutation = useUpdateProjectMutation();
@@ -459,20 +458,6 @@ export const ProjectDetailDrawer: React.FC = () => {
                     <span className="text-xs font-bold text-slate-700">
                       {projectTasks.length} Task{projectTasks.length !== 1 ? 's' : ''} in Project
                     </span>
-                    {isAdmin && project && (
-                      <Button
-                        type="button"
-                        variant="primary"
-                        size="sm"
-                        onClick={() => {
-                          setSelectedProjectId(project.id);
-                          setCreateTaskOpen(true);
-                        }}
-                      >
-                        <Plus className="w-3.5 h-3.5 mr-1" />
-                        Add Task
-                      </Button>
-                    )}
                   </div>
 
                   {isTasksLoading ? (

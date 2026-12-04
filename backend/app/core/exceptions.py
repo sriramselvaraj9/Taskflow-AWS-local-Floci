@@ -98,9 +98,9 @@ def register_exception_handlers(app: FastAPI) -> None:
         request_id = getattr(request.state, "request_id", None)
         headers = {"X-Request-ID": request_id} if request_id else None
 
-        # Format Pydantic errors to match frontend Zod parser expectations
+        # Return standard HTTP 422 Unprocessable Entity for Pydantic validation errors
         return JSONResponse(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             content={
                 "message": "Validation Error",
                 "errors": exc.errors(),

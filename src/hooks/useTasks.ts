@@ -80,11 +80,12 @@ async function deleteTask(id: string, token?: string): Promise<void> {
   }
 }
 
-export function useTasksQuery(params: TaskFilterParams = {}) {
+export function useTasksQuery(params: TaskFilterParams = {}, enabled = true) {
   return useQuery({
     queryKey: ['tasks', params],
     queryFn: () => fetchTasks(params),
     staleTime: 1000 * 5, // 5 seconds fresh data
+    enabled,
   });
 }
 

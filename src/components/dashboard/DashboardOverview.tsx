@@ -1,4 +1,13 @@
-import { AlertCircle, CheckCircle2, CheckSquare, FolderKanban, UserPlus } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  CheckSquare,
+  CircleDashed,
+  Clock,
+  Eye,
+  FolderKanban,
+  UserPlus,
+} from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import type React from 'react';
 import { PriorityBadge, StatusBadge } from '@/components/ui/Badge';
@@ -7,6 +16,28 @@ import { useProjectsQuery } from '@/hooks/useProjects';
 import { useTasksQuery } from '@/hooks/useTasks';
 import { cn, formatDate, isAdminRole } from '@/lib/utils';
 import { useTaskStore } from '@/store/useTaskStore';
+
+const TASK_STATUS_ICON: Record<
+  string,
+  { icon: React.ComponentType<{ className?: string }>; className: string }
+> = {
+  DONE: {
+    icon: CheckCircle2,
+    className: 'bg-emerald-50 text-emerald-600 border-emerald-200/80',
+  },
+  IN_PROGRESS: {
+    icon: Clock,
+    className: 'bg-indigo-50 text-indigo-600 border-indigo-200/80',
+  },
+  IN_REVIEW: {
+    icon: Eye,
+    className: 'bg-amber-50 text-amber-600 border-amber-200/80',
+  },
+  TODO: {
+    icon: CircleDashed,
+    className: 'bg-slate-100 text-slate-500 border-slate-200/80',
+  },
+};
 
 export const DashboardOverview: React.FC = () => {
   const { data: session } = useSession();
@@ -195,25 +226,24 @@ export const DashboardOverview: React.FC = () => {
                 No recent tasks in this workspace.
               </div>
             ) : (
-              effectiveTasks.slice(0, 5).map((task) => (
+              effectiveTasks.slice(0, 5).map((task) => {
+                const statusMeta = TASK_STATUS_ICON[task.status] ?? TASK_STATUS_ICON.TODO;
+                const StatusIcon = statusMeta.icon;
+                return (
                 <div
                   key={task.id}
                   onClick={() => setSelectedTaskId(task.id)}
                   className="group p-3 sm:p-3.5 bg-slate-50/80 hover:bg-slate-100/90 border border-slate-200/80 hover:border-slate-300 rounded-xl cursor-pointer transition-all duration-150 flex items-center justify-between gap-3 shadow-xs hover:shadow-sm"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <span
+                    <div
                       className={cn(
-                        'w-2.5 h-2.5 rounded-full shrink-0',
-                        task.status === 'IN_PROGRESS'
-                          ? 'bg-indigo-500 ring-2 ring-indigo-200'
-                          : task.status === 'IN_REVIEW'
-                            ? 'bg-amber-500 ring-2 ring-amber-200'
-                            : task.status === 'DONE'
-                              ? 'bg-emerald-500 ring-2 ring-emerald-200'
-                              : 'bg-slate-400 ring-2 ring-slate-200',
+                        'w-8 h-8 rounded-lg border flex items-center justify-center shrink-0',
+                        statusMeta.className,
                       )}
-                    />
+                    >
+                      <StatusIcon className="w-4 h-4" />
+                    </div>
                     <div className="min-w-0 flex-1">
                       <div
                         className="text-xs sm:text-sm font-semibold text-slate-800 group-hover:text-indigo-600 transition-colors truncate"
@@ -241,7 +271,8 @@ export const DashboardOverview: React.FC = () => {
                     </div>
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
@@ -272,7 +303,9 @@ export const DashboardOverview: React.FC = () => {
                     className="group p-3 sm:p-3.5 bg-slate-50/80 hover:bg-slate-100/90 border border-slate-200/80 hover:border-slate-300 rounded-xl cursor-pointer transition-all duration-150 flex items-center justify-between gap-3 shadow-xs hover:shadow-sm"
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 ring-2 ring-indigo-200 shrink-0" />
+                      <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200/80 flex items-center justify-center shrink-0">
+                        <FolderKanban className="w-4 h-4" />
+                      </div>
                       <div className="min-w-0 flex-1">
                         <div
                           className="text-xs sm:text-sm font-semibold text-slate-800 group-hover:text-indigo-600 transition-colors truncate"

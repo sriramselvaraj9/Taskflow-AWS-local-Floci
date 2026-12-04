@@ -5,7 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.background_tasks import record_audit_telemetry
-from app.core.dependencies import get_current_user, get_db, get_task_service
+from app.core.dependencies import get_current_user, get_db, get_task_service, require_admin
 from app.schemas.common import MessageResponse
 from app.schemas.task import TaskCreate, TaskFilterParams, TaskResponse, TaskUpdate
 from app.schemas.user import UserTokenPayload
@@ -101,10 +101,10 @@ async def delete_task(
     id: str,
     background_tasks: BackgroundTasks,
     session: AsyncSession = Depends(get_db),
-    current_user: UserTokenPayload = Depends(get_current_user),
+    current_user: UserTokenPayload = Depends(require_admin),
     task_service: TaskService = Depends(get_task_service),
 ) -> MessageResponse:
-    """Delete a task from the board."""
+    """Delete a task from the board (Admin only)."""
     await task_service.delete_task(session, id, current_user)
     background_tasks.add_task(
         record_audit_telemetry,

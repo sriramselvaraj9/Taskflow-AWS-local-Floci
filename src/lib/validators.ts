@@ -61,7 +61,7 @@ export const taskSchemaStep2Base = z.object({
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH'], {
     errorMap: () => ({ message: 'Please select a priority level' }),
   }),
-  assigneeId: z.string().optional().default(''),
+  assigneeId: z.string().min(1, 'Please select an assignee'),
   startDate: z.string().optional().default(''),
   dueDate: z.string().min(1, 'Please select a due date'),
 });

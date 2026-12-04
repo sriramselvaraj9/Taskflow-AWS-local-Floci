@@ -185,7 +185,14 @@ async def test_task_service_state_machine_with_mocked_dao():
         created_by_id="adm",
     )
     mock_task_dao.get_by_id = AsyncMock(return_value=existing_task)
-    mock_col_dao.get_by_id_ci = AsyncMock(return_value=BoardColumn(id="DONE", title="Done", order=4))
+    mock_col_dao.get_all_ordered = AsyncMock(
+        return_value=[
+            BoardColumn(id="TODO", title="TODO", order=0),
+            BoardColumn(id="IN_PROGRESS", title="In Progress", order=1),
+            BoardColumn(id="IN_REVIEW", title="In Review", order=2),
+            BoardColumn(id="DONE", title="Done", order=3),
+        ]
+    )
 
     # Illegal transition: TODO -> DONE without review
     with pytest.raises(WorkflowRestrictionException):

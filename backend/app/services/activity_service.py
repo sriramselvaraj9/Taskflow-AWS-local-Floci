@@ -8,6 +8,7 @@ from app.core.config import settings
 from app.daos.activity_dao import ActivityDAO, activity_dao as default_activity_dao
 from app.models.activity import ActivityAction, ActivityLog
 from app.schemas.activity import ActivityLogResponse
+from app.services.sqs_producer import SQSActivityProducer, sqs_producer as default_sqs_producer
 
 
 class ActivityService:
@@ -17,9 +18,11 @@ class ActivityService:
         self,
         activity_dao: Optional[ActivityDAO] = None,
         cache_service: Optional[CacheService] = None,
+        sqs_producer: Optional[SQSActivityProducer] = None,
     ) -> None:
         self.activity_dao = activity_dao or default_activity_dao
         self.cache_service = cache_service or default_cache_service
+        self.sqs_producer = sqs_producer or default_sqs_producer
 
     async def log_activity(
         self,
@@ -32,9 +35,13 @@ class ActivityService:
         project_id: Optional[str] = None,
         task_id: Optional[str] = None,
     ) -> ActivityLog:
-        """Create and persist an activity log."""
-        created = await self.activity_dao.log_activity(
-            session=session,
+        """Create and stream an activity log event.
+
+        Publishes event to Amazon SQS for high-throughput asynchronous batch persistence.
+        Automatically falls back to direct DB persistence if SQS is unreachable,
+        preserving transactional correctness.
+        """
+        sqs_res = self.sqs_producer.send_activity_event(
             action=action,
             details=details,
             user_id=user_id,
@@ -43,6 +50,30 @@ class ActivityService:
             project_id=project_id,
             task_id=task_id,
         )
+
+        if not sqs_res.get("success"):
+            # Fallback direct persist to prevent silent audit loss
+            created = await self.activity_dao.log_activity(
+                session=session,
+                action=action,
+                details=details,
+                user_id=user_id,
+                user_name=user_name,
+                user_role=user_role,
+                project_id=project_id,
+                task_id=task_id,
+            )
+        else:
+            created = ActivityLog(
+                id=sqs_res.get("event_id"),
+                action=action,
+                details=details,
+                user_id=user_id,
+                user_name=user_name,
+                user_role=user_role,
+                project_id=project_id,
+                task_id=task_id,
+            )
 
         # Invalidate activity cache entries
         await self.cache_service.delete_pattern("activities:*")

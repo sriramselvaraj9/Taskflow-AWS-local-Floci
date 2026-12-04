@@ -7,8 +7,10 @@ async function executeTokenRefresh(refreshToken: string): Promise<any> {
   const rawBackendUrl =
     process.env.BACKEND_URL ||
     process.env.NEXT_PUBLIC_BACKEND_URL ||
-    process.env.NEXT_PUBLIC_API_URL ||
-    'http://127.0.0.1:8000';
+    process.env.NEXT_PUBLIC_API_URL;
+  if (!rawBackendUrl) {
+    throw new Error('[NextAuth] BACKEND_URL or NEXT_PUBLIC_API_URL is required for token refresh.');
+  }
   const cleanUrl = rawBackendUrl
     .trim()
     .replace(/\/+$/, '')
@@ -49,8 +51,12 @@ export const authOptions: NextAuthOptions = {
         const rawBackendUrl =
           process.env.BACKEND_URL ||
           process.env.NEXT_PUBLIC_BACKEND_URL ||
-          process.env.NEXT_PUBLIC_API_URL ||
-          'http://127.0.0.1:8000';
+          process.env.NEXT_PUBLIC_API_URL;
+        if (!rawBackendUrl) {
+          throw new Error(
+            '[NextAuth] BACKEND_URL or NEXT_PUBLIC_API_URL is required for authorization.',
+          );
+        }
         const cleanUrl = rawBackendUrl
           .trim()
           .replace(/\/+$/, '')
@@ -86,12 +92,8 @@ export const authOptions: NextAuthOptions = {
 
           const data = await res.json();
           const cleanEmail = (data.user?.email || credentials.email).trim().toLowerCase();
-          const isAdminEmail = cleanEmail === 'sriramccbp@gmail.com';
-          const resolvedRole = isAdminEmail
-            ? 'ADMIN'
-            : String(data.user?.role || 'MEMBER').toUpperCase() === 'ADMIN'
-              ? 'ADMIN'
-              : 'MEMBER';
+          const resolvedRole =
+            String(data.user?.role || 'MEMBER').toUpperCase() === 'ADMIN' ? 'ADMIN' : 'MEMBER';
 
           return {
             id: data.user.id,
@@ -99,6 +101,7 @@ export const authOptions: NextAuthOptions = {
             email: cleanEmail,
             role: resolvedRole,
             designation: data.user.designation,
+            avatarUrl: data.user.avatarUrl || data.user.avatar_url || null,
             accessToken: data.accessToken,
             refreshToken: data.refreshToken,
             expiresAt: Math.floor(Date.now() / 1000) + (data.expiresIn || 1800),
@@ -114,24 +117,31 @@ export const authOptions: NextAuthOptions = {
     maxAge: 7 * 24 * 60 * 60, // 7 days
   },
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger, session: updateData }) {
       if (user) {
         token.id = user.id;
         token.name = user.name;
         token.email = user.email;
         token.role = (user as any).role;
         token.designation = (user as any).designation;
+        token.avatarUrl = (user as any).avatarUrl || null;
         token.accessToken = (user as any).accessToken;
         token.refreshToken = (user as any).refreshToken;
         token.expiresAt = (user as any).expiresAt;
       }
 
-      // Ensure admin accounts maintain ADMIN role
-      const email = String(token.email || '')
-        .toLowerCase()
-        .trim();
+      // Handle session updates (e.g., when avatar is uploaded and update({ avatarUrl }) is called)
+      if (trigger === 'update' && updateData) {
+        if (updateData.avatarUrl !== undefined) {
+          token.avatarUrl = updateData.avatarUrl;
+        }
+        if (updateData.name) {
+          token.name = updateData.name;
+        }
+      }
+
       const roleStr = String(token.role || '').toUpperCase();
-      if (email === 'sriramccbp@gmail.com' || roleStr === 'ADMIN') {
+      if (roleStr === 'ADMIN') {
         token.role = 'ADMIN';
       } else if (!token.role) {
         token.role = 'MEMBER';
@@ -169,19 +179,12 @@ export const authOptions: NextAuthOptions = {
     async session({ session, token }) {
       if (session.user) {
         session.user.id = (token.id as string) || session.user.id;
-        const email = String(token.email || session.user.email || '')
-          .toLowerCase()
-          .trim();
         const roleStr = String(token.role || session.user.role || '').toUpperCase();
-        if (email === 'sriramccbp@gmail.com' || roleStr === 'ADMIN') {
-          session.user.role = 'ADMIN';
-        } else {
-          session.user.role = (roleStr as 'ADMIN' | 'MEMBER') || 'MEMBER';
-        }
+        session.user.role = roleStr === 'ADMIN' ? 'ADMIN' : 'MEMBER';
         (session.user as any).designation = token.designation as string;
+        (session.user as any).avatarUrl = (token.avatarUrl as string) || null;
       }
       (session as any).accessToken = token.accessToken;
-      (session as any).refreshToken = token.refreshToken;
       return session;
     },
   },
@@ -194,8 +197,12 @@ export const authOptions: NextAuthOptions = {
         const rawBackendUrl =
           process.env.BACKEND_URL ||
           process.env.NEXT_PUBLIC_BACKEND_URL ||
-          process.env.NEXT_PUBLIC_API_URL ||
-          'http://127.0.0.1:8000';
+          process.env.NEXT_PUBLIC_API_URL;
+        if (!rawBackendUrl) {
+          throw new Error(
+            '[NextAuth] BACKEND_URL or NEXT_PUBLIC_API_URL is required for authorization.',
+          );
+        }
         const cleanUrl = rawBackendUrl
           .trim()
           .replace(/\/+$/, '')
@@ -223,10 +230,7 @@ export const authOptions: NextAuthOptions = {
     signIn: '/auth/signin',
     error: '/auth/signin',
   },
-  secret:
-    process.env.NEXTAUTH_SECRET ||
-    process.env.JWT_SECRET ||
-    'taskflow-super-secure-production-secret-key-32chars',
+  secret: process.env.NEXTAUTH_SECRET || process.env.JWT_SECRET,
 };
 
 export default NextAuth(authOptions);

@@ -14,6 +14,29 @@ class UserBase(CamelModel):
     email: EmailStr
     role: Literal["ADMIN", "MEMBER"] = Field(default="MEMBER")
     designation: Optional[str] = Field(default=None, max_length=100)
+    avatar_url: Optional[str] = Field(default=None, max_length=512)
+
+
+class AvatarUploadUrlRequest(CamelModel):
+    """Request schema for generating pre-signed avatar upload URL."""
+
+    file_type: str = Field(..., description="MIME type of image (e.g. image/webp, image/png, image/jpeg)")
+    file_size: int = Field(..., description="File size in bytes (max 2MB)")
+
+
+class AvatarUploadUrlResponse(CamelModel):
+    """Response containing pre-signed PUT URL and final public URL."""
+
+    upload_url: str
+    object_key: str
+    avatar_url: str
+    expires_in_seconds: int = 300
+
+
+class AvatarConfirmRequest(CamelModel):
+    """Request schema to persist verified avatar in database."""
+
+    avatar_url: str = Field(..., max_length=512)
 
 
 class UserCreate(UserBase):

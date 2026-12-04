@@ -1,16 +1,11 @@
 import { create } from 'zustand';
 
-export type ThemeMode = 'light' | 'dark' | 'system';
+export type ThemeMode = 'light' | 'dark';
 
 const THEME_STORAGE_KEY = 'taskflow-theme';
 
 export function resolveThemeClass(theme: ThemeMode): boolean {
-  if (theme === 'dark') return true;
-  if (theme === 'light') return false;
-  if (typeof window !== 'undefined' && window.matchMedia) {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches;
-  }
-  return false;
+  return theme === 'dark';
 }
 
 export function applyThemeToDocument(theme: ThemeMode) {
@@ -38,7 +33,7 @@ export const useThemeStore = create<ThemeStoreState>((set) => ({
     if (typeof window === 'undefined') return;
     const saved = localStorage.getItem(THEME_STORAGE_KEY) as ThemeMode | null;
     const validTheme: ThemeMode =
-      saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'light';
+      saved === 'light' || saved === 'dark' ? saved : 'light';
     applyThemeToDocument(validTheme);
     set({ theme: validTheme });
   },

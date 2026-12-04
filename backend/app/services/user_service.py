@@ -15,7 +15,7 @@ from app.core.exceptions import (
     ValidationException,
     WorkflowRestrictionException,
 )
-from app.core.security import hash_password, verify_password
+from app.core.security import hash_password, hash_token, verify_password
 from app.daos.project_dao import ProjectDAO, project_dao as default_project_dao
 from app.core.redis_session import RedisSessionService, redis_session_service as default_redis_session_service
 from app.daos.task_dao import TaskDAO, task_dao as default_task_dao
@@ -27,6 +27,7 @@ from app.models.user import User, UserRole
 from app.schemas.auth import ForgotPasswordResponse, RegisterRequest
 from app.schemas.user import ProvisionUserResponse, UserCreate, UserResponse, UserTokenPayload
 from app.services.activity_service import ActivityService, activity_service as default_activity_service
+from app.services.s3_service import s3_service
 import logging
 
 from app.services.email_service import send_invite_email, send_password_reset_email
@@ -56,12 +57,24 @@ class UserService:
         self.cache_service = cache_service or default_cache_service
         self.session_service = session_service or default_redis_session_service
 
+    @staticmethod
+    def _resolve_safe_frontend_url(frontend_url: Optional[str]) -> str:
+        """Validates client-supplied frontend_url against trusted origins to prevent link poisoning."""
+        default_url = (settings.FRONTEND_URL or "http://localhost:3000").rstrip("/")
+        if not frontend_url or not isinstance(frontend_url, str):
+            return default_url
+        candidate = frontend_url.strip().rstrip("/")
+        allowed = {default_url.lower()}
+        if isinstance(settings.CORS_ORIGINS, list):
+            allowed.update(o.strip().rstrip("/").lower() for o in settings.CORS_ORIGINS if o)
+        return candidate if candidate.lower() in allowed else default_url
+
     async def get_users(self, session: AsyncSession) -> List[Any]:
         """Fetch all registered workspace users with cache-aside."""
         cache_key = self.cache_service.users_list_key()
         cached = await self.cache_service.get(cache_key)
         if cached is not None:
-            return cached
+            return [UserResponse.model_validate(item) for item in cached]
 
         #cahch is missing then db query excutes here
         users = await self.user_dao.get_all(session)
@@ -77,7 +90,7 @@ class UserService:
         cache_key = self.cache_service.user_detail_key(user_id)
         cached = await self.cache_service.get(cache_key)
         if cached is not None:
-            return cached
+            return [UserResponse.model_validate(item) for item in cached]
 
         user = await self.user_dao.get_by_id(session, user_id)
         if not user:
@@ -86,6 +99,30 @@ class UserService:
         serialized = UserResponse.model_validate(user).model_dump(mode="json", by_alias=True)
         await self.cache_service.set(cache_key, serialized, ttl=settings.CACHE_TTL_USERS)
         return user
+
+    async def update_avatar(
+        self,
+        session: AsyncSession,
+        user_id: str,
+        avatar_url: str,
+    ) -> User:
+        """Update user avatar URL after verified direct S3 upload."""
+        user = await self.user_dao.get_by_id(session, user_id)
+        if not user:
+            raise NotFoundException(f"User '{user_id}' not found")
+
+        old_avatar_url = user.avatar_url
+        user.avatar_url = avatar_url
+        updated = await self.user_dao.update(session, user)
+
+        # Invalidate cached user records
+        await self.cache_service.delete(self.cache_service.user_detail_key(user_id))
+        await self.cache_service.delete(self.cache_service.users_list_key())
+
+        if old_avatar_url and old_avatar_url != avatar_url:
+            s3_service.delete_avatar_by_url(user_id, old_avatar_url)
+
+        return updated
 
     async def authenticate_user(
         self,
@@ -178,7 +215,7 @@ class UserService:
             session=session,
             email=clean_email,
             token_type=TokenType.INVITE,
-            token_hash=clean_token,
+            token_hash=hash_token(clean_token),
         )
         if not token_record:
             raise ValidationException("Invalid or expired invitation link. Please request a new invite.")
@@ -250,20 +287,20 @@ class UserService:
         # Invalidate existing unused invite/reset tokens for this email
         await self.token_dao.invalidate_tokens_for_email(session, user.email, TokenType.INVITE)
 
-        # Generate single-use, 15-minute reset token
-        token_hash = uuid.uuid4().hex
+        # Generate single-use, 15-minute reset token (store SHA-256 hash in DB)
+        raw_token = uuid.uuid4().hex
         expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
         await self.token_dao.create_token(
             session=session,
             email=user.email,
             token_type=TokenType.INVITE,
-            token_hash=token_hash,
+            token_hash=hash_token(raw_token),
             expires_at=expires_at,
         )
 
-        base_url = frontend_url.rstrip("/") if frontend_url else "http://localhost:3000"
+        base_url = self._resolve_safe_frontend_url(frontend_url)
         encoded_email = urllib.parse.quote(user.email)
-        reset_url = f"{base_url}/auth/set-password?token={token_hash}&email={encoded_email}&reset=true"
+        reset_url = f"{base_url}/auth/set-password?token={raw_token}&email={encoded_email}&reset=true"
 
         # Invalidate activities cache
         await self.cache_service.delete_pattern("activities:*")
@@ -314,18 +351,18 @@ class UserService:
         # Automatically enroll in all projects
         await self.project_dao.add_user_to_all_projects(session, created_user)
 
-        # Generate ephemeral invite token (7-day validity)
+        # Generate ephemeral invite token (7-day validity, store SHA-256 hash in DB)
         invite_token = uuid.uuid4().hex
         expires_at = datetime.now(timezone.utc) + timedelta(days=7)
         await self.token_dao.create_token(
             session=session,
             email=created_user.email,
             token_type=TokenType.INVITE,
-            token_hash=invite_token,
+            token_hash=hash_token(invite_token),
             expires_at=expires_at,
         )
 
-        base_url = data.frontend_url.rstrip("/") if data.frontend_url else "http://localhost:3000"
+        base_url = self._resolve_safe_frontend_url(data.frontend_url)
         encoded_email = urllib.parse.quote(created_user.email)
         invite_url = f"{base_url}/auth/set-password?token={invite_token}&email={encoded_email}"
 
@@ -367,7 +404,7 @@ class UserService:
         user_id: str,
         current_user: UserTokenPayload,
     ) -> User:
-        """Offboard member: unassign tasks to Backlog, remove project memberships, delete user."""
+        """Offboard member: unassign tasks to TODO, remove project memberships, delete user."""
         if current_user and current_user.id == user_id:
             raise WorkflowRestrictionException("Users cannot delete their own account")
 
@@ -375,8 +412,12 @@ class UserService:
         if not user:
             raise NotFoundException(f"User '{user_id}' not found")
 
-        # 1. Unassign all tasks assigned to user and move them to BACKLOG
-        await self.task_dao.unassign_user_tasks(session, user_id=user_id, new_status="BACKLOG")
+        # 1. Prevent deleting a user who still has assigned tasks
+        assigned_tasks = await self.task_dao.get_filtered(session, assignee_id=user_id, limit=1)
+        if assigned_tasks:
+            raise WorkflowRestrictionException(
+                f"Cannot delete member '{user.name}' because they are currently assigned to active task(s). Please reassign or unassign their tasks first."
+            )
 
         # 2. Remove user from all project memberships
         await self.project_dao.remove_user_from_all_projects(session, user_id=user_id)

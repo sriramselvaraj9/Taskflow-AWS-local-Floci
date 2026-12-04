@@ -20,10 +20,13 @@ import type {
   UserRole,
 } from '@/types';
 
-const JWT_SECRET =
-  process.env.JWT_SECRET ||
-  process.env.NEXTAUTH_SECRET ||
-  'taskflow-super-secure-production-secret-key-32chars';
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET || process.env.NEXTAUTH_SECRET;
+  if (!secret) {
+    throw new Error('JWT_SECRET or NEXTAUTH_SECRET environment variable is missing.');
+  }
+  return secret;
+}
 
 const API_PREFIX = '/task_management/api/v1';
 
@@ -31,8 +34,10 @@ function getBackendBaseUrl(): string {
   const rawUrl =
     process.env.BACKEND_URL ||
     process.env.NEXT_PUBLIC_BACKEND_URL ||
-    process.env.NEXT_PUBLIC_API_URL ||
-    'http://127.0.0.1:8000';
+    process.env.NEXT_PUBLIC_API_URL;
+  if (!rawUrl) {
+    throw new Error('[db] BACKEND_URL or NEXT_PUBLIC_API_URL environment variable is required.');
+  }
   return rawUrl
     .trim()
     .replace(/\/+$/, '')
@@ -68,12 +73,15 @@ function signInternalToken(
     return user.accessToken;
   }
 
-  // When user is not explicitly specified (server-to-server call), default to Admin authority
-  const isUserAdmin = !user || isAdmin(user);
-  const userId = user?.id || (isUserAdmin ? 'user-admin-1' : 'user-member-1');
-  const role = isUserAdmin ? 'ADMIN' : user?.role || 'MEMBER';
-  const email = user?.email || (isUserAdmin ? 'sriramccbp@gmail.com' : 'member@gmail.com');
-  const name = user?.name || (isUserAdmin ? 'Sriram S' : 'Member User');
+  if (!user?.id) {
+    throw new Error('[db] Authenticated user context is required for backend requests.');
+  }
+
+  const isUserAdmin = isAdmin(user);
+  const userId = user.id;
+  const role = isUserAdmin ? 'ADMIN' : user.role || 'MEMBER';
+  const email = user.email || '';
+  const name = user.name || (isUserAdmin ? 'Admin User' : 'Member User');
 
   const header = { alg: 'HS256', typ: 'JWT' };
   const base64Header = Buffer.from(JSON.stringify(header)).toString('base64url');
@@ -91,7 +99,7 @@ function signInternalToken(
   };
   const base64Payload = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const signature = crypto
-    .createHmac('sha256', JWT_SECRET)
+    .createHmac('sha256', getJwtSecret())
     .update(`${base64Header}.${base64Payload}`)
     .digest('base64url');
 
@@ -102,25 +110,15 @@ function buildHeaders(
   user?: Partial<User> & { accessToken?: string },
   customHeaders: Record<string, string> = {},
 ): Record<string, string> {
-  const token = signInternalToken(user);
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     Accept: 'application/json',
-    Authorization: `Bearer ${token}`,
     ...customHeaders,
   };
-
-  const isUserAdmin = !user || isAdmin(user);
-  const userId = user?.id || (isUserAdmin ? 'user-admin-1' : 'user-member-1');
-  const userRole = isUserAdmin ? 'ADMIN' : user?.role || 'MEMBER';
-  const userEmail = user?.email || (isUserAdmin ? 'sriramccbp@gmail.com' : 'member@gmail.com');
-  const userName = user?.name || (isUserAdmin ? 'Sriram S' : 'Member User');
-
-  headers['x-user-id'] = userId;
-  headers['x-user-role'] = userRole;
-  headers['x-user-email'] = userEmail;
-  headers['x-user-name'] = userName;
-
+  if (user?.id || user?.accessToken) {
+    const token = signInternalToken(user);
+    headers.Authorization = `Bearer ${token}`;
+  }
   return headers;
 }
 
@@ -528,6 +526,49 @@ export async function getUserById(id: string, user?: User): Promise<User | undef
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.message || err.detail || 'Failed to fetch user');
+  }
+  return res.json();
+}
+
+export async function getAvatarUploadUrl(
+  fileType: string,
+  fileSize: number,
+  user?: User,
+): Promise<{
+  uploadUrl: string;
+  objectKey: string;
+  avatarUrl: string;
+  expiresInSeconds: number;
+}> {
+  const backend = getBackendBaseUrl();
+  const res = await fetch(`${backend}${API_PREFIX}/users/me/avatar/upload-url`, {
+    method: 'POST',
+    headers: {
+      ...buildHeaders(user),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ fileType, fileSize }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || err.detail || 'Failed to generate avatar upload URL');
+  }
+  return res.json();
+}
+
+export async function confirmAvatarUpload(avatarUrl: string, user?: User): Promise<User> {
+  const backend = getBackendBaseUrl();
+  const res = await fetch(`${backend}${API_PREFIX}/users/me/avatar/confirm`, {
+    method: 'PATCH',
+    headers: {
+      ...buildHeaders(user),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ avatarUrl }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || err.detail || 'Failed to confirm avatar upload');
   }
   return res.json();
 }

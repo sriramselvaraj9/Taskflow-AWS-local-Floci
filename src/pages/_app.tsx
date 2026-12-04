@@ -4,30 +4,22 @@ import { SessionProvider } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { ToastContainer } from '@/components/ui/Toast';
-import { applyThemeToDocument, useThemeStore } from '@/store/useThemeStore';
+import { useThemeStore } from '@/store/useThemeStore';
 
 export default function App({ Component, pageProps }: { Component: any; pageProps: any }) {
-  const { theme, initTheme } = useThemeStore();
+  const initTheme = useThemeStore((state) => state.initTheme);
 
   useEffect(() => {
     initTheme();
   }, [initTheme]);
-
-  useEffect(() => {
-    if (theme !== 'system' || typeof window === 'undefined' || !window.matchMedia) return;
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleChange = () => applyThemeToDocument('system');
-    media.addEventListener('change', handleChange);
-    return () => media.removeEventListener('change', handleChange);
-  }, [theme]);
 
   const [queryClient] = useState(
     () =>
       new QueryClient({
         defaultOptions: {
           queries: {
-            staleTime: 1000 * 5, // 5 seconds
-            refetchOnWindowFocus: true, // Automatically re-sync when switching back to tab
+            staleTime: 1000 * 60, // 1 minute
+            refetchOnWindowFocus: false,
             retry: 1,
           },
         },

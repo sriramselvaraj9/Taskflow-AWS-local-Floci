@@ -1,6 +1,7 @@
 import { AlertCircle, Calendar } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import type React from 'react';
+import { useState } from 'react';
 import { PriorityBadge } from '@/components/ui/Badge';
 import { useColumnsQuery } from '@/hooks/useColumns';
 import { useProjectsQuery } from '@/hooks/useProjects';
@@ -17,6 +18,7 @@ interface TaskCardProps {
 
 export const TaskCard: React.FC<TaskCardProps> = ({ task }) => {
   const { data: session } = useSession();
+  const [isDragging, setIsDragging] = useState(false);
   const { setSelectedTaskId, openRestrictionModal } = useTaskStore();
   const { data: _users = [] } = useUsersQuery();
   const { data: projects = [] } = useProjectsQuery();
@@ -42,7 +44,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task }) => {
     const newStatus = e.target.value as TaskStatus;
 
     // Workflow rule: Validate step-by-step transition (TODO -> IN_PROGRESS -> IN_REVIEW -> DONE)
-    const validation = validateStatusTransition(task.status, newStatus);
+    const validation = validateStatusTransition(task.status, newStatus, columns);
     if (!validation.allowed) {
       e.target.value = task.status; // Revert select
       openRestrictionModal({
@@ -86,11 +88,39 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task }) => {
     );
   };
 
+  const handleDragStart = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!canModifyStatus) {
+      e.preventDefault();
+      return;
+    }
+    e.dataTransfer.setData('text/plain', task.id);
+    e.dataTransfer.setData(
+      'application/x-taskflow-task',
+      JSON.stringify({
+        id: task.id,
+        status: task.status,
+        title: task.title,
+        projectId: task.projectId,
+      }),
+    );
+    e.dataTransfer.effectAllowed = 'move';
+    setIsDragging(true);
+  };
+
+  const handleDragEnd = () => {
+    setIsDragging(false);
+  };
+
   return (
     <div
+      draggable={canModifyStatus}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
       onClick={() => setSelectedTaskId(task.id)}
       className={cn(
-        'group relative bg-white hover:bg-slate-50 rounded-xl p-3.5 border border-slate-200 hover:border-slate-300 transition-all duration-150 shadow-card hover:shadow-md select-none space-y-3 cursor-pointer',
+        'group relative bg-white hover:bg-slate-50 rounded-xl p-3.5 border border-slate-200 hover:border-slate-300 transition-all duration-150 shadow-card hover:shadow-md select-none space-y-3',
+        canModifyStatus ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
+        isDragging && 'opacity-50 scale-[0.98] ring-2 ring-indigo-400/60',
         overdue && 'border-rose-300 bg-rose-50/20',
       )}
     >

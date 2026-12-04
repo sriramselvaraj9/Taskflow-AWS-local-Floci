@@ -58,11 +58,11 @@ class Settings(BaseSettings):
     ]
 
     # Database Configuration (PostgreSQL Async via asyncpg)
-    POSTGRES_SERVER: str = "localhost"
-    POSTGRES_PORT: int = 5432
-    POSTGRES_USER: str = "postgres"
-    POSTGRES_PASSWORD: str = "password"
-    POSTGRES_DB: str = "taskflow_db"
+    POSTGRES_SERVER: str
+    POSTGRES_PORT: int
+    POSTGRES_USER: str
+    POSTGRES_PASSWORD: str
+    POSTGRES_DB: str
     DATABASE_URL: Optional[str] = None
 
     # Connection Pool Settings
@@ -86,11 +86,13 @@ class Settings(BaseSettings):
                 url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
             return url
         data = info.data
-        user = data.get("POSTGRES_USER", "postgres")
-        password = data.get("POSTGRES_PASSWORD", "password")
-        server = data.get("POSTGRES_SERVER", "localhost")
-        port = data.get("POSTGRES_PORT", 5432)
-        db_name = data.get("POSTGRES_DB", "taskflow_db")
+        user = data.get("POSTGRES_USER")
+        password = data.get("POSTGRES_PASSWORD")
+        server = data.get("POSTGRES_SERVER")
+        port = data.get("POSTGRES_PORT")
+        db_name = data.get("POSTGRES_DB")
+        if not (user and password and server and port and db_name):
+            raise ValueError("DATABASE_URL or (POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_SERVER, POSTGRES_PORT, POSTGRES_DB) must be provided in environment.")
         return f"postgresql+asyncpg://{user}:{password}@{server}:{port}/{db_name}"
 
     @field_validator("CORS_ORIGINS", mode="before")
@@ -110,7 +112,7 @@ class Settings(BaseSettings):
             return [origin.strip() for origin in v_trimmed.split(",") if origin.strip()]
         if isinstance(v, list):
             return v
-        return ["http://localhost:3000"]
+        return []
 
     # Security & Tokens (Loaded strictly from environment / .env, never hardcoded)
     JWT_SECRET: str
@@ -131,9 +133,9 @@ class Settings(BaseSettings):
             raise ValueError("JWT_SECRET must be at least 32 characters long.")
         return v.strip()
 
-    # Redis Cache & Sessions (Prepared for subsequent phase)
-    REDIS_HOST: str = "localhost"
-    REDIS_PORT: int = 6379
+    # Redis Cache & Sessions
+    REDIS_HOST: str
+    REDIS_PORT: int
     REDIS_PASSWORD: Optional[str] = None
     REDIS_DB: int = 0
     REDIS_URL: Optional[str] = None
@@ -150,28 +152,29 @@ class Settings(BaseSettings):
     CACHE_TTL_ACTIVITIES: int = 60
     CACHE_TTL_USERS: int = 60
 
-
     @field_validator("REDIS_URL", mode="before")
     @classmethod
     def assemble_redis_connection(cls, v: Optional[str], info) -> str:
         if isinstance(v, str) and v.strip():
             return v.strip()
         data = info.data
-        host = data.get("REDIS_HOST", "localhost")
-        port = data.get("REDIS_PORT", 6379)
-        db = data.get("REDIS_DB", 0)
+        host = data.get("REDIS_HOST")
+        port = data.get("REDIS_PORT")
+        db = data.get("REDIS_DB") or 0
         password = data.get("REDIS_PASSWORD")
+        if not (host and port):
+            raise ValueError("REDIS_URL or (REDIS_HOST, REDIS_PORT) must be provided in environment.")
         auth = f":{password}@" if password else ""
         return f"redis://{auth}{host}:{port}/{db}"
 
     # Email Dispatcher Settings
-    BREVO_API_KEY: Optional[str] = None
-    BREVO_USER: Optional[str] = None
-    BREVO_FROM: str = '"TaskFlow Admin" <sriramccbp@gmail.com>'
+    BREVO_API_KEY: str
+    BREVO_USER: str
+    BREVO_FROM: str
 
     @field_validator("BREVO_API_KEY", mode="before")
     @classmethod
-    def clean_brevo_api_key(cls, v: Optional[str]) -> Optional[str]:
+    def clean_brevo_api_key(cls, v: str) -> str:
         if not v or not isinstance(v, str):
             return v
         cleaned = v.strip().strip('"\'')
@@ -179,18 +182,40 @@ class Settings(BaseSettings):
             cleaned = "xkeysib-" + cleaned[len("xkeysib-xkeysib-") :]
         return cleaned
 
-    BREVO_SMTP_HOST: str = "smtp-relay.brevo.com"
-    BREVO_SMTP_PORT: int = 587
-    BREVO_SMTP_USER: Optional[str] = None
-    BREVO_SMTP_KEY: Optional[str] = None
-    BREVO_SENDER_EMAIL: str = "sriramccbp@gmail.com"
+    # AWS / Floci Cloud Services & Secrets Configuration
+    AWS_DEFAULT_REGION: str
+    AWS_REGION: Optional[str] = None
+    AWS_ACCESS_KEY_ID: str
+    AWS_SECRET_ACCESS_KEY: str
+    AWS_ENDPOINT_URL: Optional[str] = None
+    FLOCI_ENDPOINT_URL: Optional[str] = None
+    LOCALSTACK_ENDPOINT_URL: Optional[str] = None
+    BACKEND_SECRET_ID: str
 
-    SMTP_HOST: Optional[str] = None
-    SMTP_PORT: int = 587
-    SMTP_USER: Optional[str] = None
-    SMTP_PASS: Optional[str] = None
-    SMTP_FROM: Optional[str] = None
-    SMTP_SECURE: bool = False
+    # S3 Object Storage Configuration
+    S3_AVATAR_BUCKET: str
+    S3_PUBLIC_ENDPOINT_URL: Optional[str] = None
+    S3_AVATAR_PREFIX: str = "avatars"
+    ALLOWED_AVATAR_TYPES: str = "image/png,image/jpeg,image/jpg,image/webp"
+    MAX_AVATAR_SIZE_BYTES: int = 2097152
+    PRESIGNED_EXPIRATION_SECONDS: int = 300
+
+    # SQS Queue Configuration
+    SQS_ACTIVITY_QUEUE_NAME: str
+    SQS_ACTIVITY_QUEUE_URL: Optional[str] = None
+    SQS_ACTIVITY_DLQ_NAME: str
+
+    @property
+    def effective_aws_region(self) -> str:
+        return self.AWS_DEFAULT_REGION or self.AWS_REGION or ""
+
+    @property
+    def effective_aws_endpoint_url(self) -> Optional[str]:
+        return self.AWS_ENDPOINT_URL or self.FLOCI_ENDPOINT_URL or self.LOCALSTACK_ENDPOINT_URL
+
+    @property
+    def effective_s3_public_endpoint_url(self) -> Optional[str]:
+        return self.S3_PUBLIC_ENDPOINT_URL or self.effective_aws_endpoint_url
 
 
 # Global singleton settings instance

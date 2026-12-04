@@ -1,19 +1,21 @@
 """TaskFlow FastAPI application entrypoint."""
 
+import asyncio
 from contextlib import asynccontextmanager
 import logging
-from typing import AsyncGenerator
+from typing import AsyncGenerator, Optional
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import text
 
 from app.routers import api_router
 from app.core.config import settings
-from app.core.database import engine
+from app.core.database import AsyncSessionLocal, engine
 from app.core.exceptions import register_exception_handlers
 from app.core.logging_config import setup_logging
 from app.core.middleware import RequestTrackingMiddleware
 from app.core.redis import close_redis_client, init_redis_client
+from app.seed.seed_data import run_seed
+from app.workers.activity_worker import ActivitySQSWorker
 
 # Initialize centralized logging and sensitive data sanitization filter
 setup_logging()
@@ -23,36 +25,37 @@ logger = logging.getLogger("taskflow.main")
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application lifespan manager for startup and shutdown hooks."""
-    if settings.ENVIRONMENT == "testing":
-        yield
-        return
-
-    # 1. Startup: Initialize Redis connection and verify database connectivity
     try:
         await init_redis_client()
     except Exception as exc:
         logger.warning("Failed to initialize Redis client on startup: %s", exc)
 
     try:
-        async with engine.connect() as conn:
-            await conn.execute(text("SELECT 1"))
-        logger.info("Database connection successfully established on startup")
-
-        # Automatically seed admin accounts and default columns if missing
-        from app.seed.seed_data import run_seed
-        from app.core.database import AsyncSessionLocal
         async with AsyncSessionLocal() as session:
             await run_seed(session)
-        logger.info("Database seed check successfully completed on startup")
     except Exception as exc:
-        logger.warning("Database startup/seed check failed: %s", exc)
+        logger.warning("Database seed check failed on startup: %s", exc)
+
+    worker: Optional[ActivitySQSWorker] = None
+    worker_task: Optional[asyncio.Task[None]] = None
+    try:
+        worker = ActivitySQSWorker()
+        worker_task = asyncio.create_task(worker.run())
+    except Exception as exc:
+        logger.warning("Failed to start embedded ActivitySQSWorker on startup: %s", exc)
 
     yield
 
-    # 2. Shutdown: Dispose database connection pool and close Redis client
-    await engine.dispose()
+    if worker and worker_task:
+        worker.stop()
+        try:
+            await worker_task
+        except Exception as exc:
+            logger.warning("Error while stopping ActivitySQSWorker: %s", exc)
+
+    await engine.dispose()  
     await close_redis_client()
-    logger.info("Database engine pool disposed and Redis connection closed successfully")
+    logger.info("Server stopped; database engine disposed and Redis connection closed")
 
 
 def create_app() -> FastAPI:

@@ -255,3 +255,50 @@ async def test_assigned_non_member_and_admin_can_move_task(async_client: AsyncCl
     )
     assert res_admin.status_code == 200
     assert res_admin.json()["status"] == "IN_REVIEW"
+
+
+@pytest.mark.asyncio
+async def test_member_cannot_delete_own_created_task(async_client: AsyncClient, db_session: AsyncSession):
+    """Verify even a task creator with MEMBER role is forbidden from deleting tasks; only ADMIN can delete."""
+    admin = User(id="usr_adm_del", name="Admin Del", email="adm_del@tf.com", role=UserRole.ADMIN)
+    member = User(id="usr_mem_del", name="Member Creator", email="mem_del@tf.com", role=UserRole.MEMBER)
+    await user_dao.create(db_session, admin)
+    await user_dao.create(db_session, member)
+
+    proj = Project(
+        id="prj_del_rbac",
+        name="Delete RBAC Project",
+        key="DRB",
+        description="Task deletion RBAC check",
+        status=ProjectStatus.ACTIVE,
+        owner_id=admin.id,
+        members=[admin, member],
+    )
+    await project_dao.create(db_session, proj)
+
+    task = Task(
+        id="tsk_mem_created",
+        title="Member Created Task",
+        project_id=proj.id,
+        status="TODO",
+        priority=TaskPriority.MEDIUM,
+        due_date=date.today() + timedelta(days=5),
+        assignee_id=member.id,
+        created_by_id=member.id,
+    )
+    await task_dao.create(db_session, task)
+
+    member_headers = {"Authorization": f"Bearer {create_access_token({'sub': member.id, 'role': 'MEMBER'})}"}
+    admin_headers = {"Authorization": f"Bearer {create_access_token({'sub': admin.id, 'role': 'ADMIN'})}"}
+
+    res_member_del = await async_client.delete(
+        f"/task_management/api/v1/tasks/{task.id}",
+        headers=member_headers,
+    )
+    assert res_member_del.status_code == 403
+
+    res_admin_del = await async_client.delete(
+        f"/task_management/api/v1/tasks/{task.id}",
+        headers=admin_headers,
+    )
+    assert res_admin_del.status_code == 200

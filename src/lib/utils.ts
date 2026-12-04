@@ -144,6 +144,7 @@ export function getUserInitials(name: string): string {
 export function validateStatusTransition(
   fromStatus: string | null | undefined,
   toStatus: string | null | undefined,
+  columns?: { id: string; title?: string; order?: number }[],
 ): { allowed: boolean; reason?: string } {
   if (!fromStatus || !toStatus) return { allowed: true };
 
@@ -152,7 +153,28 @@ export function validateStatusTransition(
 
   if (from === to) return { allowed: true };
 
-  // Step-by-step workflow: TODO -> IN_PROGRESS -> IN_REVIEW -> DONE
+  // Dynamic sequential workflow based on board column order (0 -> 1 -> 2 -> ...)
+  if (columns && columns.length > 0) {
+    const ordered = [...columns].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const fromIdx = ordered.findIndex((c) => c.id.toUpperCase() === from);
+    const toIdx = ordered.findIndex((c) => c.id.toUpperCase() === to);
+
+    if (fromIdx !== -1 && toIdx !== -1) {
+      if (toIdx > fromIdx + 1) {
+        const fromLabel = ordered[fromIdx].title || from;
+        const toLabel = ordered[toIdx].title || to;
+        const nextCol = ordered[fromIdx + 1];
+        const nextLabel = nextCol.title || nextCol.id;
+        return {
+          allowed: false,
+          reason: `Workflow rule restricts skipping steps: cannot move directly from ${fromLabel} to ${toLabel}. Tasks must move one step at a time (next step: ${nextLabel}).`,
+        };
+      }
+      return { allowed: true };
+    }
+  }
+
+  // Fallback step-by-step workflow: TODO -> IN_PROGRESS -> IN_REVIEW -> DONE
   if (from === 'TODO') {
     if (to === 'DONE') {
       return {

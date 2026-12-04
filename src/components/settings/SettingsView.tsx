@@ -3,7 +3,6 @@ import {
   ChevronUp,
   Columns3,
   Lock,
-  Monitor,
   Moon,
   Palette,
   Plus,
@@ -45,12 +44,6 @@ const THEME_OPTIONS: {
     label: 'Dark',
     description: 'Reduced glare surface for low-light focus.',
     icon: Moon,
-  },
-  {
-    id: 'system',
-    label: 'System',
-    description: 'Automatically matches your OS appearance.',
-    icon: Monitor,
   },
 ];
 
@@ -115,7 +108,7 @@ export const SettingsView: React.FC = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {THEME_OPTIONS.map(({ id, label, description, icon: Icon }) => {
             const isSelected = theme === id;
             return (

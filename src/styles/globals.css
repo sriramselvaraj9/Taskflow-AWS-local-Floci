@@ -118,14 +118,19 @@ html.dark .fixed .bg-white {
 html.dark .main-content .bg-slate-50,
 html.dark .main-content .bg-slate-50\/50,
 html.dark .main-content .bg-slate-50\/70,
+html.dark .main-content .bg-slate-50\/75,
 html.dark .main-content .bg-slate-50\/80,
+html.dark .main-content .bg-slate-50\/90,
 html.dark .main-content .bg-slate-100,
 html.dark .main-content .bg-slate-100\/50,
 html.dark .main-content .bg-slate-100\/70,
 html.dark .main-content .bg-slate-100\/80,
 html.dark .fixed .bg-slate-50,
+html.dark .fixed .bg-slate-50\/70,
 html.dark .fixed .bg-slate-50\/80,
-html.dark .fixed .bg-slate-100 {
+html.dark .fixed .bg-slate-50\/90,
+html.dark .fixed .bg-slate-100,
+html.dark .fixed .bg-slate-100\/90 {
   background-color: #263348;
 }
 
@@ -195,16 +200,23 @@ html.dark .fixed .text-indigo-700 {
 }
 
 html.dark .main-content .bg-rose-50,
+html.dark .main-content .bg-rose-50\/60,
 html.dark .fixed .bg-rose-50 {
   background-color: rgba(244, 63, 94, 0.15);
 }
+html.dark .main-content .hover\:bg-rose-100\/80:hover,
+html.dark .main-content .hover\:bg-rose-100:hover {
+  background-color: rgba(244, 63, 94, 0.25);
+}
 html.dark .main-content .border-rose-100,
 html.dark .main-content .border-rose-200,
+html.dark .main-content .border-rose-200\/60,
 html.dark .fixed .border-rose-100 {
   border-color: rgba(244, 63, 94, 0.3);
 }
 html.dark .main-content .text-rose-500,
 html.dark .main-content .text-rose-600,
+html.dark .main-content .hover\:text-rose-700:hover,
 html.dark .fixed .text-rose-600 {
   color: #fda4af;
 }
@@ -257,6 +269,7 @@ html.dark .main-content .text-blue-700 {
 }
 
 html.dark .main-content .hover\:bg-slate-50:hover,
+html.dark .main-content .hover\:bg-slate-50\/80:hover,
 html.dark .main-content .hover\:bg-slate-100:hover,
 html.dark .main-content .hover\:bg-slate-100\/90:hover,
 html.dark .fixed .hover\:bg-slate-50:hover,
